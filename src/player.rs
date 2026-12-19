@@ -1,0 +1,198 @@
+use bevy::prelude::*;
+
+use crate::{sprite_depth, tiled_center};
+
+const SIMULATION_HZ: f64 = 60.0;
+const PLAYER_SPEED: f32 = 60.0;
+const TURN_DELAY_TICKS: u8 = 3;
+const PLAYER_WIDTH: f32 = 35.0;
+const PLAYER_HEIGHT: f32 = 64.0;
+const DIRECTIONS: [Vec2; 10] = [
+    Vec2::new(-2.0, 3.0),
+    Vec2::new(-1.0, 3.0),
+    Vec2::new(0.0, 1.0),
+    Vec2::new(1.0, 3.0),
+    Vec2::new(1.0, 1.0),
+    Vec2::new(3.0, 2.0),
+    Vec2::new(3.0, 1.0),
+    Vec2::new(1.0, 0.0),
+    Vec2::new(3.0, -1.0),
+    Vec2::new(3.0, -2.0),
+];
+
+pub struct PlayerPlugin;
+
+impl Plugin for PlayerPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(Time::<Fixed>::from_hz(SIMULATION_HZ))
+            .add_systems(FixedUpdate, move_player);
+    }
+}
+
+#[derive(Component)]
+struct Player {
+    direction: usize,
+    turn_countdown: u8,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            direction: 5,
+            turn_countdown: TURN_DELAY_TICKS,
+        }
+    }
+}
+
+impl Player {
+    fn update(&mut self, left: bool, right: bool, delta: f32) -> Vec2 {
+        let next = if left && self.direction > 0 {
+            Some(self.direction - 1)
+        } else if !left && right && self.direction + 1 < DIRECTIONS.len() {
+            Some(self.direction + 1)
+        } else {
+            None
+        };
+        if let Some(next) = next {
+            if self.turn_countdown == 0 {
+                self.direction = next;
+                self.turn_countdown = TURN_DELAY_TICKS;
+            } else {
+                self.turn_countdown -= 1;
+            }
+        }
+        let direction = DIRECTIONS[self.direction];
+        let steps = direction.x.abs().max(direction.y.abs());
+        Vec2::new(direction.x, -direction.y) * (PLAYER_SPEED * delta / steps)
+    }
+}
+
+pub(crate) fn spawn_player(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) {
+    let layout = layouts.add(TextureAtlasLayout::from_grid(
+        UVec2::new(PLAYER_WIDTH as u32, PLAYER_HEIGHT as u32),
+        10,
+        1,
+        None,
+        None,
+    ));
+    let center = tiled_center(50.0, 20.0 + PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT);
+    commands.spawn((
+        Name::new("Player"),
+        Sprite::from_atlas_image(assets.load("player.png"), TextureAtlas { layout, index: 5 }),
+        Transform::from_translation(center.extend(sprite_depth(center))),
+        Player::default(),
+    ));
+}
+
+fn move_player(
+    input: Res<ButtonInput<KeyCode>>,
+    time: Res<Time<Fixed>>,
+    mut players: Query<(&mut Player, &mut Transform, &mut Sprite)>,
+) {
+    for (mut player, mut transform, mut sprite) in &mut players {
+        let movement = player.update(
+            input.pressed(KeyCode::ArrowLeft),
+            input.pressed(KeyCode::ArrowRight),
+            time.delta_secs(),
+        );
+        transform.translation.x += movement.x;
+        transform.translation.y += movement.y;
+        transform.translation.z = sprite_depth(transform.translation.truncate());
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = player.direction;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn moves_downhill_without_input() {
+        let mut player = Player::default();
+        let displacement = player.update(false, false, 1.0);
+        assert_eq!(displacement, Vec2::new(60.0, -40.0));
+        assert_eq!(player.direction, 5);
+    }
+
+    #[test]
+    fn steering_waits_four_ticks_and_stays_within_atlas() {
+        let mut player = Player::default();
+        for _ in 0..3 {
+            player.update(true, false, 1.0 / 60.0);
+        }
+        assert_eq!(player.direction, 5);
+        player.update(true, false, 1.0 / 60.0);
+        assert_eq!(player.direction, 4);
+        for _ in 0..100 {
+            player.update(true, false, 1.0 / 60.0);
+        }
+        assert_eq!(player.direction, 0);
+        for _ in 0..100 {
+            player.update(false, true, 1.0 / 60.0);
+        }
+        assert_eq!(player.direction, 9);
+    }
+
+    #[test]
+    fn simultaneous_input_prefers_left() {
+        let mut player = Player::default();
+        for _ in 0..4 {
+            player.update(true, true, 1.0 / 60.0);
+        }
+        assert_eq!(player.direction, 4);
+    }
+
+    #[test]
+    fn fixed_update_moves_and_changes_the_sprite_frame() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(PlayerPlugin);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / SIMULATION_HZ));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ArrowRight);
+        let player = app
+            .world_mut()
+            .spawn((
+                Player::default(),
+                Transform::default(),
+                Sprite::from_atlas_image(
+                    Handle::default(),
+                    TextureAtlas {
+                        layout: Handle::default(),
+                        index: 5,
+                    },
+                ),
+            ))
+            .id();
+
+        for _ in 0..4 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+
+        let entity = app.world().entity(player);
+        assert_eq!(entity.get::<Player>().unwrap().direction, 6);
+        assert_eq!(
+            entity
+                .get::<Sprite>()
+                .unwrap()
+                .texture_atlas
+                .as_ref()
+                .unwrap()
+                .index,
+            6
+        );
+        assert!(entity.get::<Transform>().unwrap().translation.x > 0.0);
+        assert!(entity.get::<Transform>().unwrap().translation.y < 0.0);
+    }
+}
