@@ -1,0 +1,319 @@
+{
+  "height": 100,
+  "layers": [
+    {
+      "draworder": "topdown",
+      "height": 0,
+      "name": "background",
+      "objects": [
+        {
+          "gid": 1,
+          "height": 480,
+          "id": 1,
+          "name": "background",
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 640,
+          "x": 0,
+          "y": 480
+        }
+      ],
+      "opacity": 1,
+      "type": "objectgroup",
+      "visible": true,
+      "width": 0,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "draworder": "topdown",
+      "height": 0,
+      "name": "sprites",
+      "objects": [
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 135,
+          "y": 196,
+          "id": 2
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 285,
+          "y": 296,
+          "id": 3
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 435,
+          "y": 396,
+          "id": 4
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 198,
+          "y": 133,
+          "id": 5
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 348,
+          "y": 233,
+          "id": 6
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 498,
+          "y": 333,
+          "id": 7
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 436,
+          "y": 471,
+          "id": 8
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 286,
+          "y": 371,
+          "id": 9
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 136,
+          "y": 271,
+          "id": 10
+        },
+        {
+          "gid": 3,
+          "name": "wax_pink",
+          "rotation": 0,
+          "visible": true,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "lives": 0,
+            "score": 50,
+            "xLScore": 20
+          },
+          "propertytypes": {
+            "lives": "int",
+            "score": "int",
+            "xLScore": "int"
+          },
+          "x": 287,
+          "y": 173,
+          "id": 11
+        },
+        {
+          "gid": 4,
+          "name": "cup",
+          "rotation": 0,
+          "visible": true,
+          "width": 32,
+          "height": 32,
+          "properties": {
+            "lives": 1,
+            "score": 200,
+            "xLScore": 0
+          },
+          "propertytypes": {
+            "lives": "int",
+            "score": "int",
+            "xLScore": "int"
+          },
+          "x": 425,
+          "y": 242,
+          "id": 12
+        }
+      ],
+      "opacity": 1,
+      "type": "objectgroup",
+      "visible": true,
+      "width": 0,
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "nextobjectid": 13,
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "tileheight": 32,
+  "tilesets": [
+    {
+      "columns": 0,
+      "firstgid": 1,
+      "image": "background.png",
+      "margin": 0,
+      "name": "background",
+      "spacing": 0,
+      "tilecount": 1,
+      "tileheight": 480,
+      "tilewidth": 640
+    },
+    {
+      "columns": 4,
+      "firstgid": 2,
+      "image": "bonus_sprites.png",
+      "imageheight": 32,
+      "imagewidth": 128,
+      "margin": 0,
+      "name": "bonus_sprites",
+      "spacing": 0,
+      "tilecount": 4,
+      "tileheight": 32,
+      "tilewidth": 32
+    },
+    {
+      "columns": 5,
+      "firstgid": 6,
+      "image": "fence.png",
+      "imageheight": 192,
+      "imagewidth": 320,
+      "margin": 0,
+      "name": "fence",
+      "spacing": 0,
+      "tilecount": 14,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 1,
+      "firstgid": 21,
+      "image": "finish.png",
+      "imageheight": 128,
+      "imagewidth": 64,
+      "margin": 0,
+      "name": "finish",
+      "spacing": 0,
+      "tilecount": 1,
+      "tileheight": 128,
+      "tilewidth": 64
+    },
+    {
+      "columns": 2,
+      "firstgid": 22,
+      "image": "ground.png",
+      "imageheight": 64,
+      "imagewidth": 128,
+      "margin": 0,
+      "name": "ground",
+      "spacing": 0,
+      "tilecount": 2,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 4,
+      "firstgid": 24,
+      "image": "obstacles.png",
+      "imageheight": 192,
+      "imagewidth": 256,
+      "margin": 0,
+      "name": "obstacles",
+      "spacing": 0,
+      "tilecount": 12,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 3,
+      "firstgid": 36,
+      "image": "snow_groomer.png",
+      "imageheight": 128,
+      "imagewidth": 192,
+      "margin": 0,
+      "name": "snow_groomer",
+      "spacing": 0,
+      "tilecount": 6,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 10,
+      "firstgid": 42,
+      "image": "player.png",
+      "imageheight": 64,
+      "imagewidth": 350,
+      "margin": 0,
+      "name": "player",
+      "spacing": 0,
+      "tilecount": 10,
+      "tileheight": 64,
+      "tilewidth": 35
+    }
+  ],
+  "tilewidth": 32,
+  "version": 1,
+  "width": 100
+}

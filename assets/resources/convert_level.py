@@ -1,5 +1,6 @@
 import json
 import struct
+from pathlib import Path
 
 from constant import FRAMES_PER_SECOND, KEY_TO_SPRITE_MAP, ID_TO_KEY_MAP
 
@@ -76,20 +77,20 @@ def readSpriteTemplate(stream):
     return data
 
 def readLevel(stream):
-    fixedSpriteCount = readShort(f)
+    fixedSpriteCount = readShort(stream)
     fixedSprites = []
     for i in range(fixedSpriteCount):
-        fixedSprites.append(readFixedSprite(f))
+        fixedSprites.append(readFixedSprite(stream))
 
-    moveSpriteCount = readShort(f)
+    moveSpriteCount = readShort(stream)
     moveSprites = []
     for i in range(moveSpriteCount):
-        moveSprites.append(readMoveSprite(f))
+        moveSprites.append(readMoveSprite(stream))
 
-    bonusSpriteCount = readShort(f)
+    bonusSpriteCount = readShort(stream)
     bonusSprites = []
     for i in range(bonusSpriteCount):
-        bonusSprites.append(readBonusSprite(f))
+        bonusSprites.append(readBonusSprite(stream))
 
     return {
         'fixedSprites': fixedSprites,
@@ -112,14 +113,18 @@ def convertFixedSprite(sprite):
 
 def convertMoveSprite(sprite):
     newSprite = convertFixedSprite(sprite)
-    speed = (FRAMES_PER_SECOND *
-             float(sprite['moveDelayMult']) / sprite['moveDelay'])
-    length = float(max(sprite['moveX'], sprite['moveY']))
-    direction = (float(sprite['moveX']) / length,
-                 float(sprite['moveY']) / length)
+    length = max(abs(sprite['moveX']), abs(sprite['moveY']))
+    delay = sprite['moveDelay']
+    delayMult = sprite['moveDelayMult']
+    if length and delay > 0 and delayMult > 0:
+        speed = FRAMES_PER_SECOND * min(delayMult, delay) / delay
+        velocityX = sprite['moveX'] * speed / length
+        velocityY = sprite['moveY'] * speed / length
+    else:
+        velocityX = velocityY = 0.0
     properties = dict()
-    properties['body.velocity.x'] = direction[0] * speed
-    properties['body.velocity.y'] = direction[1] * speed
+    properties['body.velocity.x'] = velocityX
+    properties['body.velocity.y'] = velocityY
     propertyTypes = dict()
     propertyTypes['body.velocity.x'] = 'float'
     propertyTypes['body.velocity.y'] = 'float'
@@ -129,6 +134,16 @@ def convertMoveSprite(sprite):
 
 def convertBonusSprite(sprite):
     newSprite = convertFixedSprite(sprite)
+    newSprite['properties'] = {
+        'lives': sprite['lives'],
+        'score': sprite['score'],
+        'xLScore': sprite['xLScore'],
+    }
+    newSprite['propertytypes'] = {
+        'lives': 'int',
+        'score': 'int',
+        'xLScore': 'int',
+    }
     return newSprite
 
 def replicateSprite(sprite, newSprite):
@@ -168,22 +183,22 @@ def convertLevel(level):
         index += 1
     return sprites
 
-with open('01001', 'rb') as f:
-    level = readLevel(f)
+def main():
+    resources = Path(__file__).resolve().parent
+    for levelID in range(1000, 1019):
+        with (resources / f'{levelID:05d}').open('rb') as stream:
+            objects = convertLevel(readLevel(stream))
 
-objects = convertLevel(level)
+        with (resources / 'level_template.json').open(encoding='utf-8') as stream:
+            level = json.load(stream)
 
-#import os
-#for name in os.listdir('.'):
-#    print name
-#    with open(name) as f:
-#        print readSpriteTemplate(f)
+        level['layers'][1]['objects'] = objects
+        level['nextobjectid'] = len(objects) + 2
 
-with open('level_template.json') as f:
-    level = json.load(f)
+        output = resources.parent / f'level_{levelID - 999}.json'
+        with output.open('w', encoding='utf-8') as stream:
+            json.dump(level, stream, indent=2)
 
-level['layers'][1]['objects'] = objects
-level['nextobjectid'] = len(objects) + 2
 
-with open('../assets/level_2.json', 'w') as f:
-    json.dump(level, f, indent=2)
+if __name__ == '__main__':
+    main()

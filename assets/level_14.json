@@ -1,0 +1,489 @@
+{
+  "height": 100,
+  "layers": [
+    {
+      "draworder": "topdown",
+      "height": 0,
+      "name": "background",
+      "objects": [
+        {
+          "gid": 1,
+          "height": 480,
+          "id": 1,
+          "name": "background",
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 640,
+          "x": 0,
+          "y": 480
+        }
+      ],
+      "opacity": 1,
+      "type": "objectgroup",
+      "visible": true,
+      "width": 0,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "draworder": "topdown",
+      "height": 0,
+      "name": "sprites",
+      "objects": [
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 124,
+          "y": 261,
+          "id": 2
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 140,
+          "y": 245,
+          "id": 3
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 156,
+          "y": 229,
+          "id": 4
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 172,
+          "y": 213,
+          "id": 5
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 188,
+          "y": 197,
+          "id": 6
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 204,
+          "y": 181,
+          "id": 7
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 220,
+          "y": 165,
+          "id": 8
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 236,
+          "y": 149,
+          "id": 9
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 274,
+          "y": 361,
+          "id": 10
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 290,
+          "y": 345,
+          "id": 11
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 306,
+          "y": 329,
+          "id": 12
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 322,
+          "y": 313,
+          "id": 13
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 338,
+          "y": 297,
+          "id": 14
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 354,
+          "y": 281,
+          "id": 15
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 370,
+          "y": 265,
+          "id": 16
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 386,
+          "y": 249,
+          "id": 17
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 424,
+          "y": 461,
+          "id": 18
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 440,
+          "y": 445,
+          "id": 19
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 456,
+          "y": 429,
+          "id": 20
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 472,
+          "y": 413,
+          "id": 21
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 488,
+          "y": 397,
+          "id": 22
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 504,
+          "y": 381,
+          "id": 23
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 520,
+          "y": 365,
+          "id": 24
+        },
+        {
+          "gid": 11,
+          "name": "fence_old_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 536,
+          "y": 349,
+          "id": 25
+        },
+        {
+          "gid": 23,
+          "name": "ice",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 249,
+          "y": 154,
+          "id": 26
+        },
+        {
+          "gid": 23,
+          "name": "ice",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 549,
+          "y": 354,
+          "id": 27
+        },
+        {
+          "gid": 22,
+          "name": "gras",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 399,
+          "y": 254,
+          "id": 28
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 567,
+          "y": 342,
+          "id": 29
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 267,
+          "y": 142,
+          "id": 30
+        }
+      ],
+      "opacity": 1,
+      "type": "objectgroup",
+      "visible": true,
+      "width": 0,
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "nextobjectid": 31,
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "tileheight": 32,
+  "tilesets": [
+    {
+      "columns": 0,
+      "firstgid": 1,
+      "image": "background.png",
+      "margin": 0,
+      "name": "background",
+      "spacing": 0,
+      "tilecount": 1,
+      "tileheight": 480,
+      "tilewidth": 640
+    },
+    {
+      "columns": 4,
+      "firstgid": 2,
+      "image": "bonus_sprites.png",
+      "imageheight": 32,
+      "imagewidth": 128,
+      "margin": 0,
+      "name": "bonus_sprites",
+      "spacing": 0,
+      "tilecount": 4,
+      "tileheight": 32,
+      "tilewidth": 32
+    },
+    {
+      "columns": 5,
+      "firstgid": 6,
+      "image": "fence.png",
+      "imageheight": 192,
+      "imagewidth": 320,
+      "margin": 0,
+      "name": "fence",
+      "spacing": 0,
+      "tilecount": 14,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 1,
+      "firstgid": 21,
+      "image": "finish.png",
+      "imageheight": 128,
+      "imagewidth": 64,
+      "margin": 0,
+      "name": "finish",
+      "spacing": 0,
+      "tilecount": 1,
+      "tileheight": 128,
+      "tilewidth": 64
+    },
+    {
+      "columns": 2,
+      "firstgid": 22,
+      "image": "ground.png",
+      "imageheight": 64,
+      "imagewidth": 128,
+      "margin": 0,
+      "name": "ground",
+      "spacing": 0,
+      "tilecount": 2,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 4,
+      "firstgid": 24,
+      "image": "obstacles.png",
+      "imageheight": 192,
+      "imagewidth": 256,
+      "margin": 0,
+      "name": "obstacles",
+      "spacing": 0,
+      "tilecount": 12,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 3,
+      "firstgid": 36,
+      "image": "snow_groomer.png",
+      "imageheight": 128,
+      "imagewidth": 192,
+      "margin": 0,
+      "name": "snow_groomer",
+      "spacing": 0,
+      "tilecount": 6,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 10,
+      "firstgid": 42,
+      "image": "player.png",
+      "imageheight": 64,
+      "imagewidth": 350,
+      "margin": 0,
+      "name": "player",
+      "spacing": 0,
+      "tilecount": 10,
+      "tileheight": 64,
+      "tilewidth": 35
+    }
+  ],
+  "tilewidth": 32,
+  "version": 1,
+  "width": 100
+}

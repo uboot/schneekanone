@@ -1,0 +1,277 @@
+{
+  "height": 100,
+  "layers": [
+    {
+      "draworder": "topdown",
+      "height": 0,
+      "name": "background",
+      "objects": [
+        {
+          "gid": 1,
+          "height": 480,
+          "id": 1,
+          "name": "background",
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 640,
+          "x": 0,
+          "y": 480
+        }
+      ],
+      "opacity": 1,
+      "type": "objectgroup",
+      "visible": true,
+      "width": 0,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "draworder": "topdown",
+      "height": 0,
+      "name": "sprites",
+      "objects": [
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 221,
+          "y": 147,
+          "id": 2
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 344,
+          "y": 229,
+          "id": 3
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 467,
+          "y": 311,
+          "id": 4
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 158,
+          "y": 211,
+          "id": 5
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 281,
+          "y": 293,
+          "id": 6
+        },
+        {
+          "gid": 18,
+          "name": "mat_long_90",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "x": 404,
+          "y": 375,
+          "id": 7
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 438,
+          "y": 469,
+          "id": 8
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 288,
+          "y": 369,
+          "id": 9
+        },
+        {
+          "gid": 36,
+          "name": "snow_groomer_up",
+          "rotation": 0,
+          "visible": true,
+          "width": 64,
+          "height": 64,
+          "properties": {
+            "body.velocity.x": -5.0,
+            "body.velocity.y": -3.3333333333333335
+          },
+          "propertytypes": {
+            "body.velocity.x": "float",
+            "body.velocity.y": "float"
+          },
+          "x": 138,
+          "y": 269,
+          "id": 10
+        }
+      ],
+      "opacity": 1,
+      "type": "objectgroup",
+      "visible": true,
+      "width": 0,
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "nextobjectid": 11,
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "tileheight": 32,
+  "tilesets": [
+    {
+      "columns": 0,
+      "firstgid": 1,
+      "image": "background.png",
+      "margin": 0,
+      "name": "background",
+      "spacing": 0,
+      "tilecount": 1,
+      "tileheight": 480,
+      "tilewidth": 640
+    },
+    {
+      "columns": 4,
+      "firstgid": 2,
+      "image": "bonus_sprites.png",
+      "imageheight": 32,
+      "imagewidth": 128,
+      "margin": 0,
+      "name": "bonus_sprites",
+      "spacing": 0,
+      "tilecount": 4,
+      "tileheight": 32,
+      "tilewidth": 32
+    },
+    {
+      "columns": 5,
+      "firstgid": 6,
+      "image": "fence.png",
+      "imageheight": 192,
+      "imagewidth": 320,
+      "margin": 0,
+      "name": "fence",
+      "spacing": 0,
+      "tilecount": 14,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 1,
+      "firstgid": 21,
+      "image": "finish.png",
+      "imageheight": 128,
+      "imagewidth": 64,
+      "margin": 0,
+      "name": "finish",
+      "spacing": 0,
+      "tilecount": 1,
+      "tileheight": 128,
+      "tilewidth": 64
+    },
+    {
+      "columns": 2,
+      "firstgid": 22,
+      "image": "ground.png",
+      "imageheight": 64,
+      "imagewidth": 128,
+      "margin": 0,
+      "name": "ground",
+      "spacing": 0,
+      "tilecount": 2,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 4,
+      "firstgid": 24,
+      "image": "obstacles.png",
+      "imageheight": 192,
+      "imagewidth": 256,
+      "margin": 0,
+      "name": "obstacles",
+      "spacing": 0,
+      "tilecount": 12,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 3,
+      "firstgid": 36,
+      "image": "snow_groomer.png",
+      "imageheight": 128,
+      "imagewidth": 192,
+      "margin": 0,
+      "name": "snow_groomer",
+      "spacing": 0,
+      "tilecount": 6,
+      "tileheight": 64,
+      "tilewidth": 64
+    },
+    {
+      "columns": 10,
+      "firstgid": 42,
+      "image": "player.png",
+      "imageheight": 64,
+      "imagewidth": 350,
+      "margin": 0,
+      "name": "player",
+      "spacing": 0,
+      "tilecount": 10,
+      "tileheight": 64,
+      "tilewidth": 35
+    }
+  ],
+  "tilewidth": 32,
+  "version": 1,
+  "width": 100
+}
