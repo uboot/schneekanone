@@ -122,28 +122,18 @@ def convertMoveSprite(sprite):
         velocityY = sprite['moveY'] * speed / length
     else:
         velocityX = velocityY = 0.0
-    properties = dict()
-    properties['body.velocity.x'] = velocityX
-    properties['body.velocity.y'] = velocityY
-    propertyTypes = dict()
-    propertyTypes['body.velocity.x'] = 'float'
-    propertyTypes['body.velocity.y'] = 'float'
-    newSprite['properties'] = properties
-    newSprite['propertytypes'] = propertyTypes
+    newSprite['properties'] = [
+        {'name': 'body.velocity.x', 'type': 'float', 'value': velocityX},
+        {'name': 'body.velocity.y', 'type': 'float', 'value': velocityY},
+    ]
     return newSprite
 
 def convertBonusSprite(sprite):
     newSprite = convertFixedSprite(sprite)
-    newSprite['properties'] = {
-        'lives': sprite['lives'],
-        'score': sprite['score'],
-        'xLScore': sprite['xLScore'],
-    }
-    newSprite['propertytypes'] = {
-        'lives': 'int',
-        'score': 'int',
-        'xLScore': 'int',
-    }
+    newSprite['properties'] = [
+        {'name': key, 'type': 'int', 'value': sprite[key]}
+        for key in ('lives', 'score', 'xLScore')
+    ]
     return newSprite
 
 def replicateSprite(sprite, newSprite):
@@ -188,6 +178,20 @@ def main():
     for levelID in range(1000, 1019):
         with (resources / f'{levelID:05d}').open('rb') as stream:
             objects = convertLevel(readLevel(stream))
+
+        objects.append({
+            "gid":21,
+            "height":128,
+            "id":13,
+            "name":"finish",
+            "opacity":1,
+            "rotation":0,
+            "type":"",
+            "visible": True,
+            "width":64,
+            "x":529,
+            "y":433
+            })
 
         with (resources / 'level_template.json').open(encoding='utf-8') as stream:
             level = json.load(stream)

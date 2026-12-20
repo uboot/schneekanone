@@ -302,14 +302,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -10.0,
-            "body.velocity.y": 10.0
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -10.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": 10.0
+            }
+          ],
           "x": 386,
           "y": 235,
           "id": 26
@@ -321,19 +325,39 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 0,
-            "score": 300,
-            "xLScore": 0
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 0
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 300
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 0
+            }
+          ],
           "x": 326,
           "y": 176,
           "id": 27
+        },
+        {
+          "gid": 21,
+          "height": 128,
+          "id": 13,
+          "name": "finish",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 64,
+          "x": 529,
+          "y": 433
         }
       ],
       "opacity": 1,
@@ -344,7 +368,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 28,
+  "nextobjectid": 29,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

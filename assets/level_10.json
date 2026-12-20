@@ -104,14 +104,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": -3.3333333333333335
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": -3.3333333333333335
+            }
+          ],
           "x": 438,
           "y": 469,
           "id": 8
@@ -123,14 +127,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": -3.3333333333333335
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": -3.3333333333333335
+            }
+          ],
           "x": 288,
           "y": 369,
           "id": 9
@@ -142,17 +150,34 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": -3.3333333333333335
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": -3.3333333333333335
+            }
+          ],
           "x": 138,
           "y": 269,
           "id": 10
+        },
+        {
+          "gid": 21,
+          "height": 128,
+          "id": 13,
+          "name": "finish",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 64,
+          "x": 529,
+          "y": 433
         }
       ],
       "opacity": 1,
@@ -163,7 +188,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 11,
+  "nextobjectid": 12,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

@@ -280,16 +280,23 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 1,
-            "score": 100,
-            "xLScore": 0
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 100
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 0
+            }
+          ],
           "x": 297,
           "y": 301,
           "id": 24
@@ -301,19 +308,39 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 0,
-            "score": 10,
-            "xLScore": 10
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 0
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 10
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 10
+            }
+          ],
           "x": 374,
           "y": 252,
           "id": 25
+        },
+        {
+          "gid": 21,
+          "height": 128,
+          "id": 13,
+          "name": "finish",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 64,
+          "x": 529,
+          "y": 433
         }
       ],
       "opacity": 1,
@@ -324,7 +351,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 26,
+  "nextobjectid": 27,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

@@ -250,6 +250,19 @@
           "x": 286,
           "y": 340,
           "id": 21
+        },
+        {
+          "gid": 21,
+          "height": 128,
+          "id": 13,
+          "name": "finish",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 64,
+          "x": 529,
+          "y": 433
         }
       ],
       "opacity": 1,
@@ -260,7 +273,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 22,
+  "nextobjectid": 23,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

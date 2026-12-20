@@ -346,16 +346,23 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 1,
-            "score": 100,
-            "xLScore": 0
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 100
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 0
+            }
+          ],
           "x": 325,
           "y": 141,
           "id": 30
@@ -367,16 +374,23 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 1,
-            "score": 100,
-            "xLScore": 0
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 100
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 0
+            }
+          ],
           "x": 526,
           "y": 275,
           "id": 31
@@ -388,16 +402,23 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 0,
-            "score": 50,
-            "xLScore": 100
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 0
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 50
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 100
+            }
+          ],
           "x": 312,
           "y": 166,
           "id": 32
@@ -409,19 +430,39 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 0,
-            "score": 50,
-            "xLScore": 100
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 0
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 50
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 100
+            }
+          ],
           "x": 513,
           "y": 300,
           "id": 33
+        },
+        {
+          "gid": 21,
+          "height": 128,
+          "id": 13,
+          "name": "finish",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 64,
+          "x": 529,
+          "y": 433
         }
       ],
       "opacity": 1,
@@ -432,7 +473,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 34,
+  "nextobjectid": 35,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

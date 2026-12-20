@@ -104,14 +104,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": -3.3333333333333335
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": -3.3333333333333335
+            }
+          ],
           "x": 436,
           "y": 471,
           "id": 8
@@ -123,14 +127,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": -3.3333333333333335
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": -3.3333333333333335
+            }
+          ],
           "x": 286,
           "y": 371,
           "id": 9
@@ -142,14 +150,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": -3.3333333333333335
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": -3.3333333333333335
+            }
+          ],
           "x": 136,
           "y": 271,
           "id": 10
@@ -161,16 +173,23 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 0,
-            "score": 50,
-            "xLScore": 20
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 0
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 50
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 20
+            }
+          ],
           "x": 287,
           "y": 173,
           "id": 11
@@ -182,19 +201,39 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 1,
-            "score": 200,
-            "xLScore": 0
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 200
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 0
+            }
+          ],
           "x": 425,
           "y": 242,
           "id": 12
+        },
+        {
+          "gid": 21,
+          "height": 128,
+          "id": 13,
+          "name": "finish",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 64,
+          "x": 529,
+          "y": 433
         }
       ],
       "opacity": 1,
@@ -205,7 +244,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 13,
+  "nextobjectid": 14,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

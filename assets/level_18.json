@@ -38,14 +38,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": 5.0
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": 5.0
+            }
+          ],
           "x": 413,
           "y": 238,
           "id": 2
@@ -57,14 +61,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": 5.0
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": 5.0
+            }
+          ],
           "x": 338,
           "y": 313,
           "id": 3
@@ -76,14 +84,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": 5.0
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": 5.0
+            }
+          ],
           "x": 250,
           "y": 127,
           "id": 4
@@ -95,14 +107,18 @@
           "visible": true,
           "width": 64,
           "height": 64,
-          "properties": {
-            "body.velocity.x": -5.0,
-            "body.velocity.y": 5.0
-          },
-          "propertytypes": {
-            "body.velocity.x": "float",
-            "body.velocity.y": "float"
-          },
+          "properties": [
+            {
+              "name": "body.velocity.x",
+              "type": "float",
+              "value": -5.0
+            },
+            {
+              "name": "body.velocity.y",
+              "type": "float",
+              "value": 5.0
+            }
+          ],
           "x": 175,
           "y": 202,
           "id": 5
@@ -114,19 +130,39 @@
           "visible": true,
           "width": 32,
           "height": 32,
-          "properties": {
-            "lives": 1,
-            "score": 1,
-            "xLScore": 1
-          },
-          "propertytypes": {
-            "lives": "int",
-            "score": "int",
-            "xLScore": "int"
-          },
+          "properties": [
+            {
+              "name": "lives",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "score",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "xLScore",
+              "type": "int",
+              "value": 1
+            }
+          ],
           "x": 400,
           "y": 432,
           "id": 6
+        },
+        {
+          "gid": 21,
+          "height": 128,
+          "id": 13,
+          "name": "finish",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 64,
+          "x": 529,
+          "y": 433
         }
       ],
       "opacity": 1,
@@ -137,7 +173,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 7,
+  "nextobjectid": 8,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

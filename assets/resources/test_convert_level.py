@@ -23,10 +23,12 @@ class LevelConversionTests(unittest.TestCase):
         self.assertEqual([(obj['x'], obj['y']) for obj in objects],
                          [(10, 52), (15, 49)])
         for obj in objects:
-            self.assertEqual(obj['properties'],
-                             {'lives': 1, 'score': 100, 'xLScore': 25})
-            self.assertEqual(obj['propertytypes'],
-                             {'lives': 'int', 'score': 'int', 'xLScore': 'int'})
+            self.assertEqual(obj['properties'], [
+                {'name': 'lives', 'type': 'int', 'value': 1},
+                {'name': 'score', 'type': 'int', 'value': 100},
+                {'name': 'xLScore', 'type': 'int', 'value': 25},
+            ])
+            self.assertNotIn('propertytypes', obj)
 
     def test_movement_preserves_negative_direction_and_fraction(self):
         sprite = {
@@ -34,8 +36,11 @@ class LevelConversionTests(unittest.TestCase):
             'moveDelay': 2, 'moveDelayMult': 1,
         }
         properties = convertMoveSprite(sprite)['properties']
-        self.assertEqual(properties['body.velocity.x'], -5.0)
-        self.assertAlmostEqual(properties['body.velocity.y'], -10 / 3)
+        self.assertEqual(properties[0],
+                         {'name': 'body.velocity.x', 'type': 'float', 'value': -5.0})
+        self.assertEqual(properties[1]['name'], 'body.velocity.y')
+        self.assertEqual(properties[1]['type'], 'float')
+        self.assertAlmostEqual(properties[1]['value'], -10 / 3)
 
     def test_stationary_and_disabled_movement(self):
         for x, y, delay, multiplier in [(0, 0, 1, 1), (2, 0, 0, 1),
@@ -46,9 +51,10 @@ class LevelConversionTests(unittest.TestCase):
                     'moveDelay': delay, 'moveDelayMult': multiplier,
                 }
                 properties = convertMoveSprite(sprite)['properties']
-                self.assertEqual(properties, {
-                    'body.velocity.x': 0.0, 'body.velocity.y': 0.0,
-                })
+                self.assertEqual(properties, [
+                    {'name': 'body.velocity.x', 'type': 'float', 'value': 0.0},
+                    {'name': 'body.velocity.y', 'type': 'float', 'value': 0.0},
+                ])
 
     def test_movement_does_not_exceed_one_step_per_tick(self):
         sprite = {
@@ -56,7 +62,7 @@ class LevelConversionTests(unittest.TestCase):
             'moveDelay': 2, 'moveDelayMult': 3,
         }
         properties = convertMoveSprite(sprite)['properties']
-        self.assertEqual(properties['body.velocity.y'], 10.0)
+        self.assertEqual(properties[1]['value'], 10.0)
 
     def test_exports_all_levels_from_another_working_directory(self):
         source = Path(__file__).resolve().parent
@@ -90,8 +96,17 @@ class LevelConversionTests(unittest.TestCase):
                         for group in original.values()
                         for sprite in group
                     )
-                    self.assertEqual(len(objects), expectedCount)
-                    self.assertEqual(level['nextobjectid'], expectedCount + 2)
+                    self.assertEqual(len(objects), expectedCount + 1)
+                    self.assertEqual(level['nextobjectid'], expectedCount + 3)
+                    for obj in objects:
+                        self.assertNotIn('propertytypes', obj)
+                        if 'properties' in obj:
+                            self.assertIsInstance(obj['properties'], list)
+                            for prop in obj['properties']:
+                                self.assertEqual(set(prop), {'name', 'type', 'value'})
+                                if prop['name'].startswith('body.velocity.'):
+                                    self.assertEqual(prop['type'], 'float')
+                                    self.assertIsInstance(prop['value'], float)
                     bonusStart = sum(
                         sprite['spriteCount']
                         for group in (original['fixedSprites'], original['moveSprites'])
@@ -99,12 +114,10 @@ class LevelConversionTests(unittest.TestCase):
                     )
                     for sprite in original['bonusSprites']:
                         for obj in objects[bonusStart:bonusStart + sprite['spriteCount']]:
-                            self.assertEqual(obj['properties'], {
-                                key: sprite[key] for key in ('lives', 'score', 'xLScore')
-                            })
-                            self.assertEqual(obj['propertytypes'], {
-                                key: 'int' for key in ('lives', 'score', 'xLScore')
-                            })
+                            self.assertEqual(obj['properties'], [
+                                {'name': key, 'type': 'int', 'value': sprite[key]}
+                                for key in ('lives', 'score', 'xLScore')
+                            ])
                         bonusStart += sprite['spriteCount']
 
 

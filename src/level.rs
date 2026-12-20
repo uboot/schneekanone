@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    path::Path,
-};
+use std::{collections::HashSet, path::Path};
 
 use bevy::{
     asset::{AssetLoader, LoadContext, LoadState, RecursiveDependencyLoadState, io::Reader},
@@ -126,49 +123,35 @@ struct Object {
     rotation: f32,
     #[serde(default = "visible")]
     visible: bool,
-    #[serde(default, rename = "properties")]
-    _properties: Properties,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(untagged)]
-enum Properties {
-    #[default]
-    Empty,
-    Legacy(HashMap<String, Value>),
-    Modern(Vec<Property>),
+    #[serde(default)]
+    properties: Vec<Property>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Property {
-    #[serde(rename = "name")]
     name: String,
-    #[serde(rename = "value")]
-    _value: Value,
+    #[serde(rename = "type")]
+    kind: String,
+    value: Value,
 }
 
-impl Properties {
-    fn validate(&self) -> Result<(), &'static str> {
-        match self {
-            Properties::Empty => Ok(()),
-            Properties::Legacy(properties) => {
-                if properties.keys().any(String::is_empty) {
-                    Err("empty property name")
-                } else {
-                    Ok(())
-                }
-            }
-            Properties::Modern(properties) => {
-                let mut names = HashSet::new();
-                if properties
-                    .iter()
-                    .any(|property| property.name.is_empty() || !names.insert(&property.name))
-                {
-                    Err("empty or duplicate property name")
-                } else {
-                    Ok(())
-                }
-            }
+impl Property {
+    fn validate(&self) -> Result<(), String> {
+        let valid = match self.kind.as_str() {
+            "int" => self.value.as_i64().is_some(),
+            "float" => self.value.is_number(),
+            "bool" => self.value.is_boolean(),
+            "string" | "color" | "file" => self.value.is_string(),
+            "object" => self.value.as_u64().is_some(),
+            _ => return Err(format!("unsupported property type '{}'", self.kind)),
+        };
+        if valid {
+            Ok(())
+        } else {
+            Err(format!(
+                "property '{}' does not match type '{}'",
+                self.name, self.kind
+            ))
         }
     }
 }
@@ -225,10 +208,18 @@ impl Map {
                 return Err(format!("layer '{}' has unsupported opacity", layer.name));
             }
             for object in &layer.objects {
-                object
-                    ._properties
-                    .validate()
-                    .map_err(|error| format!("object {}: {error}", object.id))?;
+                let mut names = HashSet::new();
+                for property in &object.properties {
+                    if property.name.is_empty() || !names.insert(&property.name) {
+                        return Err(format!(
+                            "object {}: empty or duplicate property name",
+                            object.id
+                        ));
+                    }
+                    property
+                        .validate()
+                        .map_err(|error| format!("object {}: {error}", object.id))?;
+                }
                 if object.gid & 0xf000_0000 != 0 {
                     return Err(format!("object {} uses unsupported tile flips", object.id));
                 }
@@ -392,20 +383,26 @@ mod tests {
     }
 
     #[test]
-    fn reads_legacy_and_modern_properties() {
-        let legacy: Properties = serde_json::from_str(r#"{"score":100}"#).unwrap();
-        let modern: Properties =
+    fn reads_modern_properties_and_rejects_legacy() {
+        assert!(serde_json::from_str::<Vec<Property>>(r#"{"score":100}"#).is_err());
+        let properties: Vec<Property> =
             serde_json::from_str(r#"[{"name":"score","type":"int","value":100}]"#).unwrap();
-        match legacy {
-            Properties::Legacy(values) => assert_eq!(values["score"], 100),
-            _ => panic!("expected legacy properties"),
-        }
-        match modern {
-            Properties::Modern(values) => {
-                assert_eq!(values[0].name, "score");
-                assert_eq!(values[0]._value, 100);
-            }
-            _ => panic!("expected modern properties"),
+        assert_eq!(properties[0].name, "score");
+        assert_eq!(properties[0].kind, "int");
+        assert_eq!(properties[0].value, 100);
+        properties[0].validate().unwrap();
+    }
+
+    #[test]
+    fn validates_property_names_and_types() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        for properties in [
+            r#"[{"name":"score","type":"int","value":"100"}]"#,
+            r#"[{"name":"","type":"int","value":100}]"#,
+            r#"[{"name":"score","type":"int","value":100},{"name":"score","type":"int","value":200}]"#,
+        ] {
+            map.layers[0].objects[0].properties = serde_json::from_str(properties).unwrap();
+            assert!(map.validate().is_err());
         }
     }
 
