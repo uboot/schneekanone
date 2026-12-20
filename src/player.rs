@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::{sprite_depth, tiled_center};
+use crate::{HEIGHT, WIDTH, sprite_depth, tiled_center};
 
 const SIMULATION_HZ: f64 = 60.0;
 const PLAYER_SPEED: f32 = 60.0;
@@ -33,6 +33,7 @@ impl Plugin for PlayerPlugin {
 struct Player {
     direction: usize,
     turn_countdown: u8,
+    dead: bool,
 }
 
 impl Default for Player {
@@ -40,6 +41,7 @@ impl Default for Player {
         Self {
             direction: 5,
             turn_countdown: TURN_DELAY_TICKS,
+            dead: false,
         }
     }
 }
@@ -65,6 +67,13 @@ impl Player {
         let steps = direction.x.abs().max(direction.y.abs());
         Vec2::new(direction.x, -direction.y) * (PLAYER_SPEED * delta / steps)
     }
+}
+
+fn outside_slope(center: Vec2) -> bool {
+    let h = center.x + WIDTH / 2.0;
+    let v = HEIGHT / 2.0 - center.y;
+    let slope_x = v - 2.0 * h / 3.0;
+    !(-103.0..=154.0).contains(&slope_x)
 }
 
 pub(crate) fn spawn_player(
@@ -94,6 +103,9 @@ fn move_player(
     mut players: Query<(&mut Player, &mut Transform, &mut Sprite)>,
 ) {
     for (mut player, mut transform, mut sprite) in &mut players {
+        if player.dead {
+            continue;
+        }
         let movement = player.update(
             input.pressed(KeyCode::ArrowLeft),
             input.pressed(KeyCode::ArrowRight),
@@ -104,6 +116,10 @@ fn move_player(
         transform.translation.z = sprite_depth(transform.translation.truncate());
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = player.direction;
+        }
+        if outside_slope(transform.translation.truncate()) {
+            player.dead = true;
+            info!("Player left the slope");
         }
     }
 }
@@ -147,6 +163,70 @@ mod tests {
             player.update(true, true, 1.0 / 60.0);
         }
         assert_eq!(player.direction, 4);
+    }
+
+    #[test]
+    fn slope_boundaries_are_inclusive() {
+        // Screen coordinates (300, 97) and (300, 354) lie on the two edges.
+        assert!(!outside_slope(Vec2::new(-20.0, 143.0)));
+        assert!(!outside_slope(Vec2::new(-20.0, -114.0)));
+        assert!(outside_slope(Vec2::new(-20.0, 143.1)));
+        assert!(outside_slope(Vec2::new(-20.0, -114.1)));
+        assert!(!outside_slope(Vec2::new(-20.0, 142.9)));
+        assert!(!outside_slope(Vec2::new(-20.0, -113.9)));
+    }
+
+    #[test]
+    fn crossing_either_boundary_stops_the_player() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(PlayerPlugin);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / SIMULATION_HZ));
+
+        let mut players = Vec::new();
+        for (center, direction) in [(Vec2::new(-20.0, 142.9), 9), (Vec2::new(-20.0, -113.9), 0)] {
+            assert!(!outside_slope(center));
+            players.push(
+                app.world_mut()
+                    .spawn((
+                        Player {
+                            direction,
+                            ..default()
+                        },
+                        Transform::from_translation(center.extend(0.0)),
+                        Sprite::default(),
+                    ))
+                    .id(),
+            );
+        }
+
+        app.world_mut().run_schedule(FixedUpdate);
+        let stopped: Vec<_> = players
+            .iter()
+            .map(|&id| {
+                let entity = app.world().entity(id);
+                assert!(entity.get::<Player>().unwrap().dead);
+                let translation = entity.get::<Transform>().unwrap().translation;
+                assert!(outside_slope(translation.truncate()));
+                (translation, entity.get::<Player>().unwrap().direction)
+            })
+            .collect();
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ArrowLeft);
+        for _ in 0..10 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        for (&id, (translation, direction)) in players.iter().zip(stopped) {
+            let entity = app.world().entity(id);
+            assert!(entity.get::<Player>().unwrap().dead);
+            assert_eq!(entity.get::<Player>().unwrap().direction, direction);
+            assert_eq!(entity.get::<Transform>().unwrap().translation, translation);
+        }
     }
 
     #[test]
