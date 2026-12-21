@@ -81,6 +81,12 @@ fn outside_slope(center: Vec2) -> bool {
     !(-103.0..=154.0).contains(&slope_x)
 }
 
+fn past_end_of_slope(center: Vec2) -> bool {
+    let h = center.x + WIDTH / 2.0;
+    let v = HEIGHT / 2.0 - center.y;
+    h + v - 1.0 > 955.0
+}
+
 fn move_player(
     input: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Fixed>>,
@@ -101,9 +107,13 @@ fn move_player(
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = player.direction;
         }
-        if outside_slope(transform.translation.truncate()) {
+        let center = transform.translation.truncate();
+        if outside_slope(center) {
             player.dead = true;
             info!("Player left the slope");
+        } else if past_end_of_slope(center) {
+            player.dead = true;
+            info!("Player passed the end of the slope");
         }
     }
 }
@@ -158,6 +168,57 @@ mod tests {
         assert!(outside_slope(Vec2::new(-20.0, -114.1)));
         assert!(!outside_slope(Vec2::new(-20.0, 142.9)));
         assert!(!outside_slope(Vec2::new(-20.0, -113.9)));
+    }
+
+    #[test]
+    fn end_of_slope_requires_passing_the_threshold() {
+        assert!(!past_end_of_slope(Vec2::new(220.0, -175.9)));
+        assert!(!past_end_of_slope(Vec2::new(220.0, -176.0)));
+        assert!(past_end_of_slope(Vec2::new(220.0, -176.1)));
+    }
+
+    #[test]
+    fn crossing_end_of_slope_anywhere_stops_the_player() {
+        for v in [356.0, 416.0, 466.0] {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins)
+                .init_resource::<ButtonInput<KeyCode>>()
+                .add_plugins(PlayerPlugin);
+            app.world_mut()
+                .resource_mut::<Time<Fixed>>()
+                .advance_by(Duration::from_secs_f64(1.0 / SIMULATION_HZ));
+            let center = Vec2::new(955.0 - v - WIDTH / 2.0, HEIGHT / 2.0 - v);
+            assert!(!outside_slope(center));
+            let player = app
+                .world_mut()
+                .spawn((
+                    Player::from_frame(7).unwrap(),
+                    Transform::from_translation(center.extend(sprite_depth(center))),
+                    Sprite::default(),
+                ))
+                .id();
+
+            app.world_mut().run_schedule(FixedUpdate);
+            assert!(!app.world().entity(player).get::<Player>().unwrap().dead);
+
+            app.world_mut().run_schedule(FixedUpdate);
+            let entity = app.world().entity(player);
+            assert!(entity.get::<Player>().unwrap().dead);
+            let stopped = entity.get::<Transform>().unwrap().translation;
+            assert!(!outside_slope(stopped.truncate()));
+            assert!(past_end_of_slope(stopped.truncate()));
+
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::ArrowRight);
+            for _ in 0..10 {
+                app.world_mut().run_schedule(FixedUpdate);
+            }
+            let entity = app.world().entity(player);
+            assert!(entity.get::<Player>().unwrap().dead);
+            assert_eq!(entity.get::<Player>().unwrap().direction, 7);
+            assert_eq!(entity.get::<Transform>().unwrap().translation, stopped);
+        }
     }
 
     #[test]
