@@ -1,14 +1,26 @@
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use bevy::{
-    asset::{AssetLoader, LoadContext, LoadState, RecursiveDependencyLoadState, io::Reader},
+    asset::{
+        AssetLoader, LoadContext, LoadState, RecursiveDependencyLoadState, RenderAssetUsages,
+        io::Reader,
+    },
+    image::ImageLoaderSettings,
     prelude::*,
 };
 use serde::Deserialize;
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::{player::Player, sprite_depth, tiled_center};
+use crate::{
+    collision::{Collider, MaskAtlas},
+    player::Player,
+    sprite_depth, tiled_center,
+};
 
 pub struct LevelPlugin;
 
@@ -26,6 +38,8 @@ struct Level {
     map: Map,
     #[dependency]
     images: Vec<Handle<Image>>,
+    #[dependency]
+    masks: Vec<Option<Handle<Image>>>,
 }
 
 #[derive(Default, TypePath)]
@@ -56,7 +70,12 @@ impl AssetLoader for LevelLoader {
         reader.read_to_end(&mut bytes).await?;
         let map: Map = serde_json::from_slice(&bytes)?;
         map.validate().map_err(LevelLoadError::Invalid)?;
-        let directory = context.path().path().parent().unwrap_or(Path::new(""));
+        let directory = context
+            .path()
+            .path()
+            .parent()
+            .unwrap_or(Path::new(""))
+            .to_path_buf();
         let image_paths: Vec<_> = map
             .tilesets
             .iter()
@@ -66,7 +85,26 @@ impl AssetLoader for LevelLoader {
             .into_iter()
             .map(|path| context.load(path))
             .collect();
-        Ok(Level { map, images })
+        let mask_paths = map
+            .tilesets
+            .iter()
+            .map(Tileset::mask_path)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(LevelLoadError::Invalid)?;
+        let masks = mask_paths
+            .into_iter()
+            .map(|path| {
+                path.map(|path| {
+                    context
+                        .load_builder()
+                        .with_settings(|settings: &mut ImageLoaderSettings| {
+                            settings.asset_usage = RenderAssetUsages::MAIN_WORLD;
+                        })
+                        .load(directory.join(path))
+                })
+            })
+            .collect();
+        Ok(Level { map, images, masks })
     }
 
     fn extensions(&self) -> &[&str] {
@@ -174,6 +212,36 @@ impl Tileset {
     fn is_player(&self) -> bool {
         self.image == "player.png"
     }
+
+    fn mask_path(&self) -> Result<Option<PathBuf>, String> {
+        if self.columns == 0 {
+            return Ok(None);
+        }
+        let image = Path::new(&self.image);
+        let stem = image
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .ok_or_else(|| format!("invalid atlas image path '{}'", self.image))?;
+        let extension = image
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .ok_or_else(|| format!("atlas image '{}' has no extension", self.image))?;
+        Ok(Some(
+            image.with_file_name(format!("{stem}_mask.{extension}")),
+        ))
+    }
+
+    fn atlas_layout(&self) -> Option<TextureAtlasLayout> {
+        (self.columns > 0).then(|| {
+            TextureAtlasLayout::from_grid(
+                UVec2::new(self.tilewidth, self.tileheight),
+                self.columns,
+                self.tilecount.div_ceil(self.columns),
+                Some(UVec2::splat(self.spacing)),
+                Some(UVec2::splat(self.margin)),
+            )
+        })
+    }
 }
 
 impl Map {
@@ -276,6 +344,7 @@ fn spawn_level(
     mut commands: Commands,
     assets: Res<AssetServer>,
     levels: Res<Assets<Level>>,
+    images: Res<Assets<Image>>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     mut loading: ResMut<LoadingLevel>,
 ) {
@@ -290,7 +359,7 @@ fn spawn_level(
     if let Some(RecursiveDependencyLoadState::Failed(error)) =
         assets.get_recursive_dependency_load_state(&loading.handle)
     {
-        error!("Could not load an image for level_1.json: {error}");
+        error!("Could not load an image or collision mask for level_1.json: {error}");
         loading.finished = true;
         return;
     }
@@ -301,7 +370,7 @@ fn spawn_level(
         return;
     };
 
-    if let Err(error) = spawn_objects(&mut commands, level, &mut layouts) {
+    if let Err(error) = spawn_objects(&mut commands, level, &mut layouts, &images) {
         error!("Could not spawn level_1.json: {error}");
         loading.finished = true;
         return;
@@ -314,22 +383,18 @@ fn spawn_objects(
     commands: &mut Commands,
     level: &Level,
     layouts: &mut Assets<TextureAtlasLayout>,
+    images: &Assets<Image>,
 ) -> Result<(), String> {
-    let atlas_layouts: Vec<_> = level
+    let prepared_layouts: Vec<_> = level
         .map
         .tilesets
         .iter()
-        .map(|tileset| {
-            (tileset.columns > 0).then(|| {
-                layouts.add(TextureAtlasLayout::from_grid(
-                    UVec2::new(tileset.tilewidth, tileset.tileheight),
-                    tileset.columns,
-                    tileset.tilecount.div_ceil(tileset.columns),
-                    Some(UVec2::splat(tileset.spacing)),
-                    Some(UVec2::splat(tileset.margin)),
-                ))
-            })
-        })
+        .map(Tileset::atlas_layout)
+        .collect();
+    let masks = prepare_masks(level, images, &prepared_layouts)?;
+    let atlas_layouts: Vec<_> = prepared_layouts
+        .into_iter()
+        .map(|layout| layout.map(|layout| layouts.add(layout)))
         .collect();
 
     for layer in &level.map.layers {
@@ -381,6 +446,9 @@ fn spawn_objects(
                 sprite,
                 Transform::from_translation(center.extend(depth)),
             ));
+            if let Some(mask) = &masks[tileset_index] {
+                entity.insert(Collider(mask.clone()));
+            }
             if let Some(player) = player {
                 entity.insert(player);
             }
@@ -389,23 +457,111 @@ fn spawn_objects(
     Ok(())
 }
 
+fn prepare_masks(
+    level: &Level,
+    images: &Assets<Image>,
+    layouts: &[Option<TextureAtlasLayout>],
+) -> Result<Vec<Option<Arc<MaskAtlas>>>, String> {
+    level
+        .map
+        .tilesets
+        .iter()
+        .enumerate()
+        .map(|(index, tileset)| {
+            let Some(layout) = &layouts[index] else {
+                return Ok(None);
+            };
+            let path = tileset
+                .mask_path()?
+                .ok_or_else(|| format!("no mask path for '{}'", tileset.image))?;
+            let image = images
+                .get(&level.images[index])
+                .ok_or_else(|| format!("atlas image '{}' is unavailable", tileset.image))?;
+            let mask = level.masks[index]
+                .as_ref()
+                .and_then(|handle| images.get(handle))
+                .ok_or_else(|| format!("mask '{}' is unavailable", path.display()))?;
+            if image.size() != mask.size() {
+                return Err(format!(
+                    "mask '{}' dimensions {:?} do not match '{}' {:?}",
+                    path.display(),
+                    mask.size(),
+                    tileset.image,
+                    image.size()
+                ));
+            }
+            let frames = &layout.textures[..tileset.tilecount as usize];
+            let atlas = MaskAtlas::from_image(mask, frames)
+                .map_err(|error| format!("mask '{}': {error}", path.display()))?;
+            Ok(Some(Arc::new(atlas)))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use bevy::{
+        asset::io::{
+            AssetSourceBuilder, AssetSourceId,
+            memory::{Dir, MemoryAssetReader},
+        },
+        image::{CompressedImageFormats, ImageLoader, ImageSampler, ImageType},
+    };
+    use std::time::{Duration, Instant};
+
+    fn test_level(map: Map) -> (Level, Assets<Image>) {
+        let mut assets = Assets::default();
+        let load = |path: &Path| {
+            let bytes = std::fs::read(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("assets")
+                    .join(path),
+            )
+            .unwrap();
+            Image::from_buffer(
+                &bytes,
+                ImageType::Extension("png"),
+                CompressedImageFormats::NONE,
+                true,
+                ImageSampler::nearest(),
+                RenderAssetUsages::MAIN_WORLD,
+            )
+            .unwrap()
+        };
+        let images = map
+            .tilesets
+            .iter()
+            .map(|tileset| assets.add(load(Path::new(&tileset.image))))
+            .collect();
+        let masks = map
+            .tilesets
+            .iter()
+            .map(|tileset| {
+                tileset
+                    .mask_path()
+                    .unwrap()
+                    .map(|path| assets.add(load(&path)))
+            })
+            .collect();
+        (Level { map, images, masks }, assets)
+    }
 
     fn spawn_test_level(map: Map) -> App {
         map.validate().unwrap();
-        let level = Level {
-            images: vec![Handle::default(); map.tilesets.len()],
-            map,
-        };
+        let (level, images) = test_level(map);
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins(crate::player::PlayerPlugin);
         let mut layouts = Assets::<TextureAtlasLayout>::default();
-        spawn_objects(&mut app.world_mut().commands(), &level, &mut layouts).unwrap();
+        spawn_objects(
+            &mut app.world_mut().commands(),
+            &level,
+            &mut layouts,
+            &images,
+        )
+        .unwrap();
         app.world_mut().flush();
         app
     }
@@ -520,6 +676,167 @@ mod tests {
                         .join("assets")
                         .join(&tileset.image)
                         .is_file()
+                );
+            }
+            let (level, images) = test_level(map);
+            let layouts: Vec<_> = level
+                .map
+                .tilesets
+                .iter()
+                .map(Tileset::atlas_layout)
+                .collect();
+            let masks = prepare_masks(&level, &images, &layouts).unwrap();
+            assert!(masks[0].is_none());
+            assert!(masks[1..].iter().all(Option::is_some));
+        }
+    }
+
+    #[test]
+    fn mask_errors_prevent_partial_spawning() {
+        let map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let (mut level, mut images) = test_level(map);
+        let mut world = World::new();
+        let mut layouts = Assets::default();
+        let mask_handle = level.masks[1].take().unwrap();
+        let error =
+            spawn_objects(&mut world.commands(), &level, &mut layouts, &images).unwrap_err();
+        assert!(error.contains("bonus_sprites_mask.png"));
+        assert!(error.contains("unavailable"));
+        world.flush();
+        assert_eq!(world.query::<&Sprite>().iter(&world).count(), 0);
+
+        images.insert(mask_handle.id(), Image::default()).unwrap();
+        level.masks[1] = Some(mask_handle);
+        let error =
+            spawn_objects(&mut world.commands(), &level, &mut layouts, &images).unwrap_err();
+        assert!(error.contains("dimensions"));
+        world.flush();
+        assert_eq!(world.query::<&Sprite>().iter(&world).count(), 0);
+
+        level.map.tilesets[1].tilewidth = 1000;
+        let handle = level.masks[1].as_ref().unwrap();
+        let image = images.get(&level.images[1]).unwrap().clone();
+        images.insert(handle.id(), image).unwrap();
+        let error =
+            spawn_objects(&mut world.commands(), &level, &mut layouts, &images).unwrap_err();
+        assert!(error.contains("frame"));
+        world.flush();
+        assert_eq!(world.query::<&Sprite>().iter(&world).count(), 0);
+    }
+
+    #[test]
+    fn spawns_shared_colliders_for_all_atlas_sprites_but_not_background() {
+        let map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let mut app = spawn_test_level(map);
+        let mut sprites = app.world_mut().query::<(&Sprite, Option<&Collider>)>();
+        let mut fence_masks = Vec::new();
+        for (sprite, collider) in sprites.iter(app.world()) {
+            assert_eq!(sprite.texture_atlas.is_some(), collider.is_some());
+            if sprite
+                .texture_atlas
+                .as_ref()
+                .is_some_and(|atlas| atlas.index == 7)
+            {
+                fence_masks.push(&collider.unwrap().0);
+            }
+        }
+        assert!(fence_masks.len() >= 2);
+        assert!(Arc::ptr_eq(fence_masks[0], fence_masks[1]));
+    }
+
+    #[test]
+    fn asset_pipeline_requires_decodable_masks_before_spawning() {
+        for mode in ["valid", "missing", "invalid"] {
+            let directory = Dir::default();
+            directory.insert_asset_text(
+                Path::new("level_1.json"),
+                include_str!("../assets/level_1.json"),
+            );
+            let map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+            for tileset in &map.tilesets {
+                let paths = std::iter::once(PathBuf::from(&tileset.image))
+                    .chain(tileset.mask_path().unwrap());
+                for path in paths {
+                    if path == Path::new("player_mask.png") && mode != "valid" {
+                        if mode == "invalid" {
+                            directory.insert_asset(&path, b"not a PNG".to_vec());
+                        }
+                        continue;
+                    }
+                    let bytes = std::fs::read(
+                        Path::new(env!("CARGO_MANIFEST_DIR"))
+                            .join("assets")
+                            .join(&path),
+                    )
+                    .unwrap();
+                    directory.insert_asset(&path, bytes);
+                }
+            }
+            let reader = MemoryAssetReader { root: directory };
+            let mut app = App::new();
+            app.register_asset_source(
+                AssetSourceId::Default,
+                AssetSourceBuilder::new(move || Box::new(reader.clone())),
+            )
+            .add_plugins((
+                MinimalPlugins,
+                AssetPlugin {
+                    watch_for_changes_override: Some(false),
+                    use_asset_processor_override: Some(false),
+                    ..default()
+                },
+                ImagePlugin::default_nearest(),
+            ))
+            .register_asset_loader(ImageLoader::new(CompressedImageFormats::NONE))
+            .init_asset::<TextureAtlasLayout>()
+            .add_plugins(LevelPlugin);
+            app.finish();
+            app.cleanup();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                app.update();
+                if app.world().resource::<LoadingLevel>().finished {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "{mode}: level loading did not finish"
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let sprite_count = app.world_mut().query::<&Sprite>().iter(app.world()).count();
+            if mode == "valid" {
+                assert_eq!(
+                    sprite_count,
+                    map.layers
+                        .iter()
+                        .map(|layer| layer.objects.len())
+                        .sum::<usize>()
+                );
+                let loading = app.world().resource::<LoadingLevel>();
+                let level = app
+                    .world()
+                    .resource::<Assets<Level>>()
+                    .get(&loading.handle)
+                    .unwrap();
+                let images = app.world().resource::<Assets<Image>>();
+                for mask in level.masks.iter().flatten() {
+                    assert_eq!(
+                        images.get(mask).unwrap().asset_usage,
+                        RenderAssetUsages::MAIN_WORLD
+                    );
+                }
+            } else {
+                assert_eq!(sprite_count, 0, "{mode}");
+                let loading = app.world().resource::<LoadingLevel>();
+                assert!(
+                    matches!(
+                        app.world()
+                            .resource::<AssetServer>()
+                            .get_recursive_dependency_load_state(&loading.handle),
+                        Some(RecursiveDependencyLoadState::Failed(_)),
+                    ),
+                    "{mode}: expected mask dependency failure"
                 );
             }
         }

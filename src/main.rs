@@ -1,3 +1,4 @@
+mod collision;
 mod level;
 mod player;
 
@@ -25,7 +26,11 @@ fn main() {
                 }),
         )
         .insert_resource(ClearColor(Color::BLACK))
-        .add_plugins((level::LevelPlugin, player::PlayerPlugin))
+        .add_plugins((
+            level::LevelPlugin,
+            player::PlayerPlugin,
+            collision::CollisionPlugin,
+        ))
         .add_systems(Startup, setup_camera)
         .add_systems(Update, fit_viewport)
         .run();

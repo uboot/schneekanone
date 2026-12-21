@@ -20,10 +20,13 @@ const DIRECTIONS: [Vec2; 10] = [
 
 pub struct PlayerPlugin;
 
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct PlayerMovement;
+
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(SIMULATION_HZ))
-            .add_systems(FixedUpdate, move_player);
+            .add_systems(FixedUpdate, move_player.in_set(PlayerMovement));
     }
 }
 
