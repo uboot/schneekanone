@@ -1,12 +1,10 @@
 use bevy::prelude::*;
 
-use crate::{HEIGHT, WIDTH, sprite_depth, tiled_center};
+use crate::{HEIGHT, WIDTH, sprite_depth};
 
 const SIMULATION_HZ: f64 = 60.0;
 const PLAYER_SPEED: f32 = 60.0;
 const TURN_DELAY_TICKS: u8 = 3;
-const PLAYER_WIDTH: f32 = 35.0;
-const PLAYER_HEIGHT: f32 = 64.0;
 const DIRECTIONS: [Vec2; 10] = [
     Vec2::new(-2.0, 3.0),
     Vec2::new(-1.0, 3.0),
@@ -30,7 +28,7 @@ impl Plugin for PlayerPlugin {
 }
 
 #[derive(Component)]
-struct Player {
+pub(crate) struct Player {
     direction: usize,
     turn_countdown: u8,
     dead: bool,
@@ -47,6 +45,13 @@ impl Default for Player {
 }
 
 impl Player {
+    pub(crate) fn from_frame(frame: usize) -> Option<Self> {
+        (frame < DIRECTIONS.len()).then_some(Self {
+            direction: frame,
+            ..default()
+        })
+    }
+
     fn update(&mut self, left: bool, right: bool, delta: f32) -> Vec2 {
         let next = if left && self.direction > 0 {
             Some(self.direction - 1)
@@ -74,27 +79,6 @@ fn outside_slope(center: Vec2) -> bool {
     let v = HEIGHT / 2.0 - center.y;
     let slope_x = v - 2.0 * h / 3.0;
     !(-103.0..=154.0).contains(&slope_x)
-}
-
-pub(crate) fn spawn_player(
-    commands: &mut Commands,
-    assets: &AssetServer,
-    layouts: &mut Assets<TextureAtlasLayout>,
-) {
-    let layout = layouts.add(TextureAtlasLayout::from_grid(
-        UVec2::new(PLAYER_WIDTH as u32, PLAYER_HEIGHT as u32),
-        10,
-        1,
-        None,
-        None,
-    ));
-    let center = tiled_center(50.0, 20.0 + PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT);
-    commands.spawn((
-        Name::new("Player"),
-        Sprite::from_atlas_image(assets.load("player.png"), TextureAtlas { layout, index: 5 }),
-        Transform::from_translation(center.extend(sprite_depth(center))),
-        Player::default(),
-    ));
 }
 
 fn move_player(

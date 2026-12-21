@@ -386,6 +386,19 @@
           "width": 64,
           "x": 529,
           "y": 433
+        },
+        {
+          "gid": 47,
+          "height": 64,
+          "id": 14,
+          "name": "player",
+          "opacity": 1,
+          "rotation": 0,
+          "type": "",
+          "visible": true,
+          "width": 35,
+          "x": 50,
+          "y": 84
         }
       ],
       "opacity": 1,
@@ -396,7 +409,7 @@
       "y": 0
     }
   ],
-  "nextobjectid": 32,
+  "nextobjectid": 33,
   "orientation": "orthogonal",
   "renderorder": "right-down",
   "tileheight": 32,

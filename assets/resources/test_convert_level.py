@@ -96,8 +96,8 @@ class LevelConversionTests(unittest.TestCase):
                         for group in original.values()
                         for sprite in group
                     )
-                    self.assertEqual(len(objects), expectedCount + 1)
-                    self.assertEqual(level['nextobjectid'], expectedCount + 3)
+                    self.assertEqual(len(objects), expectedCount + 2)
+                    self.assertEqual(level['nextobjectid'], expectedCount + 4)
                     for obj in objects:
                         self.assertNotIn('propertytypes', obj)
                         if 'properties' in obj:

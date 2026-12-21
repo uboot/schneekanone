@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::{sprite_depth, tiled_center};
+use crate::{player::Player, sprite_depth, tiled_center};
 
 pub struct LevelPlugin;
 
@@ -170,6 +170,12 @@ struct Tileset {
     margin: u32,
 }
 
+impl Tileset {
+    fn is_player(&self) -> bool {
+        self.image == "player.png"
+    }
+}
+
 impl Map {
     fn tileset_for(&self, gid: u32) -> Option<(usize, usize)> {
         let (index, tileset) = self
@@ -200,6 +206,7 @@ impl Map {
                 ));
             }
         }
+        let mut player_count = 0;
         for layer in &self.layers {
             if layer.kind != "objectgroup" {
                 return Err(format!("layer '{}' has type '{}'", layer.name, layer.kind));
@@ -226,13 +233,27 @@ impl Map {
                 if object.rotation != 0.0 || object.width <= 0.0 || object.height <= 0.0 {
                     return Err(format!("object {} has unsupported geometry", object.id));
                 }
-                if self.tileset_for(object.gid).is_none() {
+                let Some((tileset_index, frame)) = self.tileset_for(object.gid) else {
                     return Err(format!(
                         "object {} has unknown GID {}",
                         object.id, object.gid
                     ));
+                };
+                if self.tilesets[tileset_index].is_player() {
+                    if Player::from_frame(frame).is_none() {
+                        return Err(format!(
+                            "object {} has unsupported player frame {frame}",
+                            object.id
+                        ));
+                    }
+                    player_count += 1;
                 }
             }
+        }
+        if player_count != 1 {
+            return Err(format!(
+                "expected exactly one player object, found {player_count}"
+            ));
         }
         Ok(())
     }
@@ -280,6 +301,20 @@ fn spawn_level(
         return;
     };
 
+    if let Err(error) = spawn_objects(&mut commands, level, &mut layouts) {
+        error!("Could not spawn level_1.json: {error}");
+        loading.finished = true;
+        return;
+    }
+    info!("Loaded level_1.json and spawned the player");
+    loading.finished = true;
+}
+
+fn spawn_objects(
+    commands: &mut Commands,
+    level: &Level,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) -> Result<(), String> {
     let atlas_layouts: Vec<_> = level
         .map
         .tilesets
@@ -298,17 +333,20 @@ fn spawn_level(
         .collect();
 
     for layer in &level.map.layers {
-        if !layer.visible {
-            continue;
-        }
         for object in &layer.objects {
-            if !object.visible {
+            let Some((tileset_index, tile)) = level.map.tileset_for(object.gid) else {
+                return Err(format!("validated object {} has an unknown GID", object.id));
+            };
+            let is_player = level.map.tilesets[tileset_index].is_player();
+            if !is_player && (!layer.visible || !object.visible) {
                 continue;
             }
-            let Some((tileset_index, tile)) = level.map.tileset_for(object.gid) else {
-                error!("Validated object {} has an unknown GID", object.id);
-                loading.finished = true;
-                return;
+            let player = if is_player {
+                Some(Player::from_frame(tile).ok_or_else(|| {
+                    format!("object {} has unsupported player frame {tile}", object.id)
+                })?)
+            } else {
+                None
             };
             let image = level.images[tileset_index].clone();
             let mut sprite = if let Some(layout) = &atlas_layouts[tileset_index] {
@@ -329,29 +367,144 @@ fn spawn_level(
                 object.width,
                 object.height,
             );
-            let depth = if layer.name == "background" {
+            let depth = if is_player {
+                sprite_depth(center)
+            } else if layer.name == "background" {
                 -100.0
             } else if object.name == "gras" || object.name == "ice" {
                 -10.0
             } else {
                 sprite_depth(center)
             };
-            commands.spawn((
+            let mut entity = commands.spawn((
                 Name::new(format!("{} ({})", object.name, object.id)),
                 sprite,
                 Transform::from_translation(center.extend(depth)),
             ));
+            if let Some(player) = player {
+                entity.insert(player);
+            }
         }
     }
-
-    crate::player::spawn_player(&mut commands, &assets, &mut layouts);
-    info!("Loaded level_1.json and spawned the player");
-    loading.finished = true;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+
+    fn spawn_test_level(map: Map) -> App {
+        map.validate().unwrap();
+        let level = Level {
+            images: vec![Handle::default(); map.tilesets.len()],
+            map,
+        };
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(crate::player::PlayerPlugin);
+        let mut layouts = Assets::<TextureAtlasLayout>::default();
+        spawn_objects(&mut app.world_mut().commands(), &level, &mut layouts).unwrap();
+        app.world_mut().flush();
+        app
+    }
+
+    #[test]
+    fn rejects_missing_or_duplicate_players() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let player = map.layers[1].objects.pop().unwrap();
+        assert_eq!(player.gid, 47);
+        assert!(
+            map.validate()
+                .unwrap_err()
+                .contains("expected exactly one player object, found 0")
+        );
+        map.layers[1].objects.push(player);
+        let mut another: Map =
+            serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let mut player = another.layers[1].objects.pop().unwrap();
+        player.visible = false;
+        map.layers[0].visible = false;
+        map.layers[0].objects.push(player);
+        assert!(
+            map.validate()
+                .unwrap_err()
+                .contains("expected exactly one player object, found 2")
+        );
+    }
+
+    #[test]
+    fn rejects_player_frames_without_a_movement_direction() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        map.tilesets.last_mut().unwrap().tilecount = 11;
+        map.layers[1].objects.last_mut().unwrap().gid = 52;
+        assert!(
+            map.validate()
+                .unwrap_err()
+                .contains("unsupported player frame 10")
+        );
+    }
+
+    #[test]
+    fn spawns_player_from_resolved_gid_geometry_and_frame() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        map.tilesets.last_mut().unwrap().firstgid = 100;
+        map.layers[0].objects[0].name = "player".into();
+        let layer = &mut map.layers[1];
+        layer.x = 3.0;
+        layer.y = 4.0;
+        layer.offsetx = 5.0;
+        layer.offsety = 6.0;
+        let player = layer.objects.last_mut().unwrap();
+        player.gid = 107;
+        player.name = "gras".into();
+        player.x = 120.0;
+        player.y = 140.0;
+        player.width = 40.0;
+        player.height = 70.0;
+        let expected = tiled_center(128.0, 150.0, 40.0, 70.0);
+        let mut app = spawn_test_level(map);
+        let mut players = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Sprite), With<Player>>();
+        let (transform, sprite) = players.single(app.world()).unwrap();
+        assert_eq!(
+            transform.translation,
+            expected.extend(sprite_depth(expected))
+        );
+        assert_eq!(sprite.custom_size, Some(Vec2::new(40.0, 70.0)));
+        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 7);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+
+        app.world_mut().run_schedule(FixedUpdate);
+
+        let (transform, sprite) = players.single(app.world()).unwrap();
+        assert_eq!(transform.translation.x, expected.x + 1.0);
+        assert_eq!(transform.translation.y, expected.y);
+        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 7);
+    }
+
+    #[test]
+    fn spawns_hidden_player_without_spawning_hidden_scenery() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        map.layers[0].visible = false;
+        map.layers[1].visible = false;
+        map.layers[1].name = "background".into();
+        map.layers[1].objects.last_mut().unwrap().visible = false;
+        let mut app = spawn_test_level(map);
+        let mut players = app.world_mut().query_filtered::<&Transform, With<Player>>();
+        let transform = players.single(app.world()).unwrap();
+        let expected = tiled_center(50.0, 84.0, 35.0, 64.0);
+        assert_eq!(
+            transform.translation,
+            expected.extend(sprite_depth(expected))
+        );
+        let mut sprites = app.world_mut().query::<&Sprite>();
+        assert_eq!(sprites.iter(app.world()).count(), 1);
+    }
 
     #[test]
     fn all_exported_levels_parse_and_validate() {

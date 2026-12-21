@@ -179,20 +179,36 @@ def main():
         with (resources / f'{levelID:05d}').open('rb') as stream:
             objects = convertLevel(readLevel(stream))
 
+        # add a finish to the converted levels
         objects.append({
-            "gid":21,
-            "height":128,
-            "id":13,
-            "name":"finish",
-            "opacity":1,
-            "rotation":0,
-            "type":"",
-            "visible": True,
-            "width":64,
-            "x":529,
-            "y":433
+            "gid": 21,
+            "height": 128,
+            "id": 13,
+            "name": "finish",
+            "opacity": 1,
+            "rotation": 0,
+            "type": "",
+            "visible":  True,
+            "width": 64,
+            "x": 529,
+            "y": 433
             })
 
+        # add a player to the imported levels
+        objects.append( {
+            "gid": 47,
+            "height": 64,
+            "id": 14,
+            "name": "player",
+            "opacity": 1,
+            "rotation": 0,
+            "type": "",
+            "visible":  True,
+            "width": 35,
+            "x": 50,
+            "y": 84
+            })
+        
         with (resources / 'level_template.json').open(encoding='utf-8') as stream:
             level = json.load(stream)
 
