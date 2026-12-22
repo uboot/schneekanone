@@ -474,6 +474,120 @@ mod tests {
     }
 
     #[test]
+    fn ice_contacts_change_next_tick_travel_and_restore_it_after_exit() {
+        use crate::ice::{Ice, IcePlugin};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins((crate::player::PlayerPlugin, CollisionPlugin, IcePlugin));
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        let bytes = [0, 0, 0, 255].repeat(10);
+        let frames: Vec<_> = (0..10).map(|x| URect::new(x, 0, x + 1, 1)).collect();
+        let atlas =
+            Arc::new(MaskAtlas::from_image(&image(UVec2::new(10, 1), &bytes), &frames).unwrap());
+        let player = app
+            .world_mut()
+            .spawn((
+                Player::from_frame(7).unwrap(),
+                Collider(atlas),
+                sprite(7, Vec2::ONE),
+                Transform::default(),
+            ))
+            .id();
+        app.world_mut().spawn((
+            Ice,
+            Collider(Arc::new(mask(UVec2::ONE, &[UVec2::ZERO]))),
+            sprite(0, Vec2::ONE),
+            Transform::from_xyz(1.5, 0.0, 0.0),
+        ));
+        for (x, y, on_ice) in [
+            (1.0, 0.0, true),
+            (2.0, -2.0 / 3.0, true),
+            (3.0, -4.0 / 3.0, false),
+            (4.0, -4.0 / 3.0, false),
+        ] {
+            app.world_mut().run_schedule(FixedUpdate);
+            let entity = app.world().entity(player);
+            let position = entity.get::<Transform>().unwrap().translation.truncate();
+            assert!((position - Vec2::new(x, y)).length() < 0.00001);
+            assert_eq!(entity.get::<Player>().unwrap().on_ice, on_ice);
+            assert_eq!(
+                entity
+                    .get::<Sprite>()
+                    .unwrap()
+                    .texture_atlas
+                    .as_ref()
+                    .unwrap()
+                    .index,
+                7
+            );
+        }
+    }
+
+    #[test]
+    fn ice_requires_mask_contact_and_survives_multiple_contacts_until_removed() {
+        use crate::ice::{Ice, IcePlugin};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins((CollisionPlugin, IcePlugin));
+        let solid = Arc::new(mask(UVec2::splat(2), &[UVec2::ZERO]));
+        let player = app
+            .world_mut()
+            .spawn((
+                Player::default(),
+                Collider(solid.clone()),
+                sprite(0, Vec2::splat(2.0)),
+                Transform::default(),
+            ))
+            .id();
+        let other_player = app.world_mut().spawn(Player::default()).id();
+        app.world_mut().spawn((
+            Ice,
+            Collider(Arc::new(mask(UVec2::splat(2), &[UVec2::ONE]))),
+            sprite(0, Vec2::splat(2.0)),
+            Transform::default(),
+        ));
+        app.world_mut().spawn((
+            Collider(solid.clone()),
+            sprite(0, Vec2::splat(2.0)),
+            Transform::default(),
+        ));
+        app.world_mut().run_schedule(FixedUpdate);
+        assert!(!app.world().entity(player).get::<Player>().unwrap().on_ice);
+        let targets: Vec<_> = (0..2)
+            .map(|_| {
+                app.world_mut()
+                    .spawn((
+                        Ice,
+                        Collider(solid.clone()),
+                        sprite(0, Vec2::splat(2.0)),
+                        Transform::default(),
+                    ))
+                    .id()
+            })
+            .collect();
+        app.world_mut().run_schedule(FixedUpdate);
+        assert!(app.world().entity(player).get::<Player>().unwrap().on_ice);
+        assert!(
+            !app.world()
+                .entity(other_player)
+                .get::<Player>()
+                .unwrap()
+                .on_ice
+        );
+        app.world_mut().despawn(targets[0]);
+        app.world_mut().run_schedule(FixedUpdate);
+        assert!(app.world().entity(player).get::<Player>().unwrap().on_ice);
+        app.world_mut().despawn(targets[1]);
+        app.world_mut().run_schedule(FixedUpdate);
+        assert!(!app.world().entity(player).get::<Player>().unwrap().on_ice);
+    }
+
+    #[test]
     fn movement_collision_collects_bonus_in_the_same_tick() {
         use crate::bonus::{AccelerationCredits, Bonus, BonusPlugin, Lives, Score};
 

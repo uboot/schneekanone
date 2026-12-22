@@ -35,6 +35,7 @@ pub(crate) struct Player {
     direction: usize,
     turn_countdown: u8,
     dead: bool,
+    pub(crate) on_ice: bool,
 }
 
 impl Default for Player {
@@ -43,6 +44,7 @@ impl Default for Player {
             direction: 5,
             turn_countdown: TURN_DELAY_TICKS,
             dead: false,
+            on_ice: false,
         }
     }
 }
@@ -71,7 +73,17 @@ impl Player {
                 self.turn_countdown -= 1;
             }
         }
-        let direction = DIRECTIONS[self.direction];
+        // Ice changes travel, not the facing frame (legacy CPlayer::UpdateMove).
+        let travel_direction = if self.on_ice {
+            match self.direction {
+                0 => 4,
+                9 => 6,
+                _ => 5,
+            }
+        } else {
+            self.direction
+        };
+        let direction = DIRECTIONS[travel_direction];
         let steps = direction.x.abs().max(direction.y.abs());
         Vec2::new(direction.x, -direction.y) * (PLAYER_SPEED * delta / steps)
     }
@@ -132,6 +144,94 @@ mod tests {
         let displacement = player.update(false, false, 1.0);
         assert_eq!(displacement, Vec2::new(60.0, -40.0));
         assert_eq!(player.direction, 5);
+    }
+
+    #[test]
+    fn ice_overrides_travel_for_all_facings_and_restores_normal_movement() {
+        for frame in 0..DIRECTIONS.len() {
+            let mut player = Player::from_frame(frame).unwrap();
+            player.on_ice = true;
+            let expected = match frame {
+                0 => Vec2::new(1.0, -1.0),
+                9 => Vec2::new(1.0, -1.0 / 3.0),
+                _ => Vec2::new(1.0, -2.0 / 3.0),
+            };
+            assert!((player.update(false, false, 1.0 / 60.0) - expected).length() < 0.00001);
+            assert_eq!(player.direction, frame);
+            player.on_ice = false;
+            let mut normal = Player::from_frame(frame).unwrap();
+            assert_eq!(
+                player.update(false, false, 1.0 / 60.0),
+                normal.update(false, false, 1.0 / 60.0)
+            );
+        }
+    }
+
+    #[test]
+    fn steering_on_ice_preserves_cadence_facing_and_dead_player_stopping() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(PlayerPlugin);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / SIMULATION_HZ));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ArrowRight);
+        let player = app
+            .world_mut()
+            .spawn((
+                Player {
+                    on_ice: true,
+                    ..default()
+                },
+                Transform::default(),
+                Sprite::from_atlas_image(
+                    Handle::default(),
+                    TextureAtlas {
+                        layout: Handle::default(),
+                        index: 5,
+                    },
+                ),
+            ))
+            .id();
+        for tick in 1..=4 {
+            app.world_mut().run_schedule(FixedUpdate);
+            let entity = app.world().entity(player);
+            let frame = if tick == 4 { 6 } else { 5 };
+            assert_eq!(
+                entity
+                    .get::<Sprite>()
+                    .unwrap()
+                    .texture_atlas
+                    .as_ref()
+                    .unwrap()
+                    .index,
+                frame
+            );
+            assert_eq!(entity.get::<Player>().unwrap().direction, frame);
+            let position = entity.get::<Transform>().unwrap().translation;
+            assert!((position.x - tick as f32).abs() < 0.00001);
+            assert!((position.y + tick as f32 * 2.0 / 3.0).abs() < 0.00001);
+        }
+        app.world_mut()
+            .entity_mut(player)
+            .get_mut::<Player>()
+            .unwrap()
+            .dead = true;
+        let stopped = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation;
+        for _ in 0..8 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        let entity = app.world().entity(player);
+        assert_eq!(entity.get::<Transform>().unwrap().translation, stopped);
+        assert_eq!(entity.get::<Player>().unwrap().direction, 6);
     }
 
     #[test]

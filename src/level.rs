@@ -20,6 +20,7 @@ use crate::{
     animation::{AnimationClip, AnimationFrame, TileAnimation},
     bonus::Bonus,
     collision::{Collider, MaskAtlas},
+    ice::Ice,
     player::Player,
     sprite_depth, tiled_center,
 };
@@ -600,6 +601,9 @@ fn spawn_objects(
             if let Some(mask) = &masks[tileset_index] {
                 entity.insert(Collider(mask.clone()));
             }
+            if object.name == "ice" {
+                entity.insert(Ice);
+            }
             if level.map.tilesets[tileset_index].is_bonus() {
                 entity.insert(Bonus {
                     score: object.bonus_score()?,
@@ -730,6 +734,129 @@ mod tests {
         .unwrap();
         app.world_mut().flush();
         app
+    }
+
+    #[test]
+    fn marks_only_spawned_objects_named_ice_independently_of_atlas() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let layer = &mut map.layers[1];
+        layer
+            .objects
+            .iter_mut()
+            .find(|object| object.id == 8)
+            .unwrap()
+            .name = "not_ice".into();
+        let object = layer
+            .objects
+            .iter_mut()
+            .find(|object| object.name == "tree")
+            .unwrap();
+        object.name = "ice".into();
+        let tree_id = object.id;
+        layer
+            .objects
+            .iter_mut()
+            .find(|object| object.id == 10)
+            .unwrap()
+            .visible = false;
+        let mut app = spawn_test_level(map);
+        let mut ice = app.world_mut().query_filtered::<&Name, With<Ice>>();
+        let names: Vec<_> = ice.iter(app.world()).map(Name::as_str).collect();
+        assert_eq!(names, vec![format!("ice ({tree_id})")]);
+    }
+
+    #[test]
+    fn exported_ice_mask_selects_next_ticks_travel() {
+        use crate::{collision::CollisionPlugin, ice::IcePlugin};
+
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let player_gid = map.tilesets.last().unwrap().firstgid;
+        map.layers[1]
+            .objects
+            .retain(|object| object.id == 8 || object.gid >= player_gid);
+        map.layers[1]
+            .objects
+            .iter_mut()
+            .find(|object| object.gid >= player_gid)
+            .unwrap()
+            .gid = player_gid + 7;
+        map.validate().unwrap();
+        let (level, images) = test_level(map);
+        let pixel_center = |index: usize, frame: usize| {
+            let mask = images.get(level.masks[index].as_ref().unwrap()).unwrap();
+            let rect = level.map.tilesets[index].atlas_layout().unwrap().textures[frame];
+            let pixel = (0..rect.height())
+                .flat_map(|y| (0..rect.width()).map(move |x| UVec2::new(x, y)))
+                .find(|pixel| {
+                    let color = mask
+                        .get_color_at(rect.min.x + pixel.x, rect.min.y + pixel.y)
+                        .unwrap()
+                        .to_srgba();
+                    color.red == 0.0
+                        && color.green == 0.0
+                        && color.blue == 0.0
+                        && color.alpha == 1.0
+                })
+                .unwrap();
+            Vec2::new(
+                pixel.x as f32 + 0.5 - rect.width() as f32 / 2.0,
+                rect.height() as f32 / 2.0 - pixel.y as f32 - 0.5,
+            )
+        };
+        let player_start =
+            pixel_center(4, 1) - pixel_center(level.map.tilesets.len() - 1, 7) - Vec2::X;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins((crate::player::PlayerPlugin, CollisionPlugin, IcePlugin));
+        let mut layouts = Assets::default();
+        spawn_objects(
+            &mut app.world_mut().commands(),
+            &level,
+            &mut layouts,
+            &images,
+        )
+        .unwrap();
+        app.world_mut().flush();
+        let ice = app
+            .world_mut()
+            .query_filtered::<Entity, With<Ice>>()
+            .single(app.world())
+            .unwrap();
+        let player = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .entity_mut(ice)
+            .get_mut::<Transform>()
+            .unwrap()
+            .translation = Vec3::ZERO;
+        app.world_mut()
+            .entity_mut(player)
+            .get_mut::<Transform>()
+            .unwrap()
+            .translation = player_start.extend(0.0);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        app.world_mut().run_schedule(FixedUpdate);
+        assert!(app.world().entity(player).get::<Player>().unwrap().on_ice);
+        let before = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation;
+        app.world_mut().run_schedule(FixedUpdate);
+        let after = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation;
+        assert!(((after - before).truncate() - Vec2::new(1.0, -2.0 / 3.0)).length() < 0.00001);
     }
 
     #[test]
