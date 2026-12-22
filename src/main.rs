@@ -1,3 +1,4 @@
+mod animation;
 mod collision;
 mod level;
 mod player;
@@ -27,6 +28,7 @@ fn main() {
         )
         .insert_resource(ClearColor(Color::BLACK))
         .add_plugins((
+            animation::TileAnimationPlugin,
             level::LevelPlugin,
             player::PlayerPlugin,
             collision::CollisionPlugin,

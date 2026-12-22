@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -17,6 +17,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::{
+    animation::{AnimationClip, AnimationFrame, TileAnimation},
     collision::{Collider, MaskAtlas},
     player::Player,
     sprite_depth, tiled_center,
@@ -206,9 +207,41 @@ struct Tileset {
     spacing: u32,
     #[serde(default)]
     margin: u32,
+    #[serde(default)]
+    tiles: Vec<Tile>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Tile {
+    id: u32,
+    animation: Option<Vec<AnimationFrame>>,
 }
 
 impl Tileset {
+    fn validate_animations(&self) -> Result<(), String> {
+        let mut ids = HashSet::new();
+        for tile in &self.tiles {
+            if tile.id >= self.tilecount || !ids.insert(tile.id) {
+                return Err(format!("invalid or duplicate tile ID {}", tile.id));
+            }
+            if let Some(frames) = &tile.animation {
+                if self.columns == 0 || self.is_player() {
+                    return Err(format!("tile {} uses an unsupported animation", tile.id));
+                }
+                AnimationClip::new(frames).map_err(|error| format!("tile {}: {error}", tile.id))?;
+                for frame in frames {
+                    if frame.tileid >= self.tilecount {
+                        return Err(format!(
+                            "tile {}: animation frame {} is outside the tileset",
+                            tile.id, frame.tileid
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn is_player(&self) -> bool {
         self.image == "player.png"
     }
@@ -273,6 +306,9 @@ impl Map {
                     tileset.firstgid
                 ));
             }
+            tileset.validate_animations().map_err(|error| {
+                format!("tileset starting at GID {}: {error}", tileset.firstgid)
+            })?;
         }
         let mut player_count = 0;
         for layer in &self.layers {
@@ -392,6 +428,16 @@ fn spawn_objects(
         .map(Tileset::atlas_layout)
         .collect();
     let masks = prepare_masks(level, images, &prepared_layouts)?;
+    let mut animations = HashMap::new();
+    for (tileset_index, tileset) in level.map.tilesets.iter().enumerate() {
+        for tile in &tileset.tiles {
+            if let Some(frames) = &tile.animation {
+                let clip = AnimationClip::new(frames)
+                    .map_err(|error| format!("tile {}: {error}", tile.id))?;
+                animations.insert((tileset_index, tile.id as usize), Arc::new(clip));
+            }
+        }
+    }
     let atlas_layouts: Vec<_> = prepared_layouts
         .into_iter()
         .map(|layout| layout.map(|layout| layouts.add(layout)))
@@ -414,12 +460,14 @@ fn spawn_objects(
                 None
             };
             let image = level.images[tileset_index].clone();
+            let animation = animations.get(&(tileset_index, tile));
+            let frame = animation.map_or(tile, |clip| clip.first_frame());
             let mut sprite = if let Some(layout) = &atlas_layouts[tileset_index] {
                 Sprite::from_atlas_image(
                     image,
                     TextureAtlas {
                         layout: layout.clone(),
-                        index: tile,
+                        index: frame,
                     },
                 )
             } else {
@@ -448,6 +496,9 @@ fn spawn_objects(
             ));
             if let Some(mask) = &masks[tileset_index] {
                 entity.insert(Collider(mask.clone()));
+            }
+            if let Some(clip) = animation {
+                entity.insert(TileAnimation::new(clip.clone()));
             }
             if let Some(player) = player {
                 entity.insert(player);
@@ -688,6 +739,104 @@ mod tests {
             let masks = prepare_masks(&level, &images, &layouts).unwrap();
             assert!(masks[0].is_none());
             assert!(masks[1..].iter().all(Option::is_some));
+        }
+    }
+
+    #[test]
+    fn validates_animation_definitions() {
+        let original = include_str!("../assets/level_1.json");
+        for (tileset_index, definitions, expected) in [
+            (6, r#"[{"id":0,"animation":[]}]"#, "no frames"),
+            (
+                6,
+                r#"[{"id":0,"animation":[{"tileid":0,"duration":0}]}]"#,
+                "duration must be positive",
+            ),
+            (
+                6,
+                r#"[{"id":0,"animation":[{"tileid":6,"duration":1}]}]"#,
+                "outside the tileset",
+            ),
+            (6, r#"[{"id":6}]"#, "invalid or duplicate tile ID"),
+            (6, r#"[{"id":0},{"id":0}]"#, "invalid or duplicate tile ID"),
+            (
+                0,
+                r#"[{"id":0,"animation":[{"tileid":0,"duration":1}]}]"#,
+                "unsupported animation",
+            ),
+            (
+                7,
+                r#"[{"id":0,"animation":[{"tileid":0,"duration":1}]}]"#,
+                "unsupported animation",
+            ),
+        ] {
+            let mut map: Map = serde_json::from_str(original).unwrap();
+            map.tilesets[tileset_index].tiles = serde_json::from_str(definitions).unwrap();
+            assert!(
+                map.validate().unwrap_err().contains(expected),
+                "{definitions}: {expected}"
+            );
+        }
+
+        let mut map: Map = serde_json::from_str(original).unwrap();
+        for tileset in &mut map.tilesets {
+            tileset.tiles.clear();
+        }
+        map.validate().unwrap();
+    }
+
+    #[test]
+    fn spawns_animated_objects_at_first_frame_and_leaves_static_objects_alone() {
+        let map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let mut app = spawn_test_level(map);
+        let mut sprites = app
+            .world_mut()
+            .query::<(&Name, &Sprite, Option<&TileAnimation>)>();
+        let mut found_groomer = false;
+        let mut found_static = false;
+        for (name, sprite, animation) in sprites.iter(app.world()) {
+            if name.as_str().starts_with("snow_groomer_right (") {
+                assert!(animation.is_some());
+                assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 5);
+                found_groomer = true;
+            } else if name.as_str().starts_with("tree (") {
+                assert!(animation.is_none());
+                assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 0);
+                found_static = true;
+            }
+        }
+        assert!(found_groomer && found_static);
+    }
+
+    #[test]
+    fn exported_groomer_animation_plays_in_order() {
+        let map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let mut app = spawn_test_level(map);
+        app.add_plugins(crate::animation::TileAnimationPlugin);
+        let mut animated = app
+            .world_mut()
+            .query_filtered::<(Entity, &Name), With<TileAnimation>>();
+        let groomer = animated
+            .iter(app.world())
+            .find(|(_, name)| name.as_str().starts_with("snow_groomer_right ("))
+            .unwrap()
+            .0;
+        for expected in [4, 3, 5] {
+            app.world_mut()
+                .resource_mut::<Time<Fixed>>()
+                .advance_by(Duration::from_millis(500));
+            app.world_mut().run_schedule(FixedUpdate);
+            assert_eq!(
+                app.world()
+                    .entity(groomer)
+                    .get::<Sprite>()
+                    .unwrap()
+                    .texture_atlas
+                    .as_ref()
+                    .unwrap()
+                    .index,
+                expected
+            );
         }
     }
 

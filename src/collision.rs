@@ -2,14 +2,19 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 
-use crate::player::{Player, PlayerMovement};
+use crate::{
+    animation::AnimateTiles,
+    player::{Player, PlayerMovement},
+};
 
 pub struct CollisionPlugin;
 
 impl Plugin for CollisionPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<PlayerCollisions>()
-            .add_systems(FixedUpdate, detect_collisions.after(PlayerMovement));
+        app.init_resource::<PlayerCollisions>().add_systems(
+            FixedUpdate,
+            detect_collisions.after(PlayerMovement).after(AnimateTiles),
+        );
     }
 }
 
@@ -458,5 +463,70 @@ mod tests {
         app.world_mut().despawn(player);
         app.world_mut().run_schedule(FixedUpdate);
         assert!(app.world().resource::<PlayerCollisions>().0.is_empty());
+    }
+
+    #[test]
+    fn animated_frame_updates_collision_in_the_same_fixed_tick() {
+        use crate::animation::{AnimationClip, AnimationFrame, TileAnimation, TileAnimationPlugin};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins((TileAnimationPlugin, CollisionPlugin));
+        let solid = Arc::new(mask(UVec2::ONE, &[UVec2::ZERO]));
+        let player = app
+            .world_mut()
+            .spawn((
+                Player::default(),
+                Collider(solid),
+                sprite(0, Vec2::ONE),
+                Transform::default(),
+            ))
+            .id();
+        let image = image(UVec2::new(2, 1), &[255, 255, 255, 255, 0, 0, 0, 255]);
+        let target_mask = Arc::new(
+            MaskAtlas::from_image(&image, &[URect::new(0, 0, 1, 1), URect::new(1, 0, 2, 1)])
+                .unwrap(),
+        );
+        let clip = Arc::new(
+            AnimationClip::new(&[
+                AnimationFrame {
+                    tileid: 0,
+                    duration: 100,
+                },
+                AnimationFrame {
+                    tileid: 1,
+                    duration: 100,
+                },
+            ])
+            .unwrap(),
+        );
+        let target = app
+            .world_mut()
+            .spawn((
+                Collider(target_mask),
+                sprite(0, Vec2::ONE),
+                Transform::default(),
+                TileAnimation::new(clip),
+            ))
+            .id();
+        for (expected_frame, overlaps) in [(0, false), (1, true), (1, true), (0, false)] {
+            app.world_mut()
+                .resource_mut::<Time<Fixed>>()
+                .advance_by(Duration::from_millis(50));
+            app.world_mut().run_schedule(FixedUpdate);
+            assert_eq!(
+                app.world()
+                    .entity(target)
+                    .get::<Sprite>()
+                    .unwrap()
+                    .texture_atlas
+                    .as_ref()
+                    .unwrap()
+                    .index,
+                expected_frame
+            );
+            let pairs = &app.world().resource::<PlayerCollisions>().0;
+            assert_eq!(pairs.contains(&(player, target)), overlaps);
+        }
     }
 }
