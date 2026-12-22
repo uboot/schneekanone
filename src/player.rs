@@ -36,6 +36,7 @@ pub(crate) struct Player {
     turn_countdown: u8,
     dead: bool,
     pub(crate) on_ice: bool,
+    pub(crate) on_grass: bool,
 }
 
 impl Default for Player {
@@ -45,6 +46,7 @@ impl Default for Player {
             turn_countdown: TURN_DELAY_TICKS,
             dead: false,
             on_ice: false,
+            on_grass: false,
         }
     }
 }
@@ -85,7 +87,12 @@ impl Player {
         };
         let direction = DIRECTIONS[travel_direction];
         let steps = direction.x.abs().max(direction.y.abs());
-        Vec2::new(direction.x, -direction.y) * (PLAYER_SPEED * delta / steps)
+        let speed = if self.on_grass {
+            PLAYER_SPEED * 0.5
+        } else {
+            PLAYER_SPEED
+        };
+        Vec2::new(direction.x, -direction.y) * (speed * delta / steps)
     }
 }
 
@@ -144,6 +151,32 @@ mod tests {
         let displacement = player.update(false, false, 1.0);
         assert_eq!(displacement, Vec2::new(60.0, -40.0));
         assert_eq!(player.direction, 5);
+    }
+
+    #[test]
+    fn grass_halves_speed_without_affecting_steering_or_ice_travel() {
+        for on_ice in [false, true] {
+            for frame in 0..DIRECTIONS.len() {
+                let mut normal = Player::from_frame(frame).unwrap();
+                normal.on_ice = on_ice;
+                let mut grass = Player::from_frame(frame).unwrap();
+                grass.on_ice = on_ice;
+                grass.on_grass = true;
+                for tick in 0..12 {
+                    let left = tick < 6;
+                    let right = !left;
+                    let expected = normal.update(left, right, 1.0 / 60.0) * 0.5;
+                    assert_eq!(grass.update(left, right, 1.0 / 60.0), expected);
+                    assert_eq!(grass.direction, normal.direction);
+                    assert_eq!(grass.turn_countdown, normal.turn_countdown);
+                }
+                grass.on_grass = false;
+                assert_eq!(
+                    grass.update(false, false, 1.0 / 60.0),
+                    normal.update(false, false, 1.0 / 60.0),
+                );
+            }
+        }
     }
 
     #[test]

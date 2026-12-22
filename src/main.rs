@@ -1,6 +1,7 @@
 mod animation;
 mod bonus;
 mod collision;
+mod grass;
 mod ice;
 mod level;
 mod player;
@@ -36,6 +37,7 @@ fn main() {
             player::PlayerPlugin,
             collision::CollisionPlugin,
             ice::IcePlugin,
+            grass::GrassPlugin,
             bonus::BonusPlugin,
             score_display::ScoreDisplayPlugin,
         ))

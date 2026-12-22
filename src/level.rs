@@ -20,6 +20,7 @@ use crate::{
     animation::{AnimationClip, AnimationFrame, TileAnimation},
     bonus::Bonus,
     collision::{Collider, MaskAtlas},
+    grass::Grass,
     ice::Ice,
     player::Player,
     sprite_depth, tiled_center,
@@ -604,6 +605,9 @@ fn spawn_objects(
             if object.name == "ice" {
                 entity.insert(Ice);
             }
+            if object.name == "gras" {
+                entity.insert(Grass);
+            }
             if level.map.tilesets[tileset_index].is_bonus() {
                 entity.insert(Bonus {
                     score: object.bonus_score()?,
@@ -766,14 +770,63 @@ mod tests {
     }
 
     #[test]
-    fn exported_ice_mask_selects_next_ticks_travel() {
-        use crate::{collision::CollisionPlugin, ice::IcePlugin};
-
+    fn marks_only_visible_objects_named_gras() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let layer = &mut map.layers[1];
+        let tree = layer
+            .objects
+            .iter_mut()
+            .find(|object| object.name == "tree")
+            .unwrap();
+        tree.name = "gras".into();
+        let tree_id = tree.id;
+        let hidden = layer
+            .objects
+            .iter_mut()
+            .find(|object| object.id == 8)
+            .unwrap();
+        hidden.name = "gras".into();
+        hidden.visible = false;
+        let mut app = spawn_test_level(map);
+        let mut grass = app.world_mut().query_filtered::<&Name, With<Grass>>();
+        let names: Vec<_> = grass.iter(app.world()).map(Name::as_str).collect();
+        assert_eq!(names, vec![format!("gras ({tree_id})")]);
+    }
+
+    #[test]
+    fn exported_ice_mask_selects_next_ticks_travel() {
+        check_exported_terrain(
+            include_str!("../assets/level_1.json"),
+            "ice",
+            1,
+            Vec2::new(1.0, -2.0 / 3.0),
+        );
+    }
+
+    #[test]
+    fn exported_grass_mask_halves_next_ticks_speed() {
+        check_exported_terrain(
+            include_str!("../assets/level_15.json"),
+            "gras",
+            0,
+            Vec2::new(0.5, 0.0),
+        );
+    }
+
+    fn check_exported_terrain(json: &str, terrain_name: &str, frame: usize, movement: Vec2) {
+        use crate::{collision::CollisionPlugin, grass::GrassPlugin, ice::IcePlugin};
+
+        let mut map: Map = serde_json::from_str(json).unwrap();
         let player_gid = map.tilesets.last().unwrap().firstgid;
+        let terrain_id = map.layers[1]
+            .objects
+            .iter()
+            .find(|object| object.name == terrain_name)
+            .unwrap()
+            .id;
         map.layers[1]
             .objects
-            .retain(|object| object.id == 8 || object.gid >= player_gid);
+            .retain(|object| object.id == terrain_id || object.gid >= player_gid);
         map.layers[1]
             .objects
             .iter_mut()
@@ -804,11 +857,16 @@ mod tests {
             )
         };
         let player_start =
-            pixel_center(4, 1) - pixel_center(level.map.tilesets.len() - 1, 7) - Vec2::X;
+            pixel_center(4, frame) - pixel_center(level.map.tilesets.len() - 1, 7) - Vec2::X;
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<ButtonInput<KeyCode>>()
-            .add_plugins((crate::player::PlayerPlugin, CollisionPlugin, IcePlugin));
+            .add_plugins((
+                crate::player::PlayerPlugin,
+                CollisionPlugin,
+                IcePlugin,
+                GrassPlugin,
+            ));
         let mut layouts = Assets::default();
         spawn_objects(
             &mut app.world_mut().commands(),
@@ -818,10 +876,12 @@ mod tests {
         )
         .unwrap();
         app.world_mut().flush();
-        let ice = app
+        let terrain = app
             .world_mut()
-            .query_filtered::<Entity, With<Ice>>()
-            .single(app.world())
+            .query::<(Entity, &Name)>()
+            .iter(app.world())
+            .find(|(_, name)| name.as_str() == format!("{terrain_name} ({terrain_id})"))
+            .map(|(entity, _)| entity)
             .unwrap();
         let player = app
             .world_mut()
@@ -829,7 +889,7 @@ mod tests {
             .single(app.world())
             .unwrap();
         app.world_mut()
-            .entity_mut(ice)
+            .entity_mut(terrain)
             .get_mut::<Transform>()
             .unwrap()
             .translation = Vec3::ZERO;
@@ -842,7 +902,9 @@ mod tests {
             .resource_mut::<Time<Fixed>>()
             .advance_by(Duration::from_secs_f64(1.0 / 60.0));
         app.world_mut().run_schedule(FixedUpdate);
-        assert!(app.world().entity(player).get::<Player>().unwrap().on_ice);
+        let state = app.world().entity(player).get::<Player>().unwrap();
+        assert_eq!(state.on_ice, terrain_name == "ice");
+        assert_eq!(state.on_grass, terrain_name == "gras");
         let before = app
             .world()
             .entity(player)
@@ -856,7 +918,7 @@ mod tests {
             .get::<Transform>()
             .unwrap()
             .translation;
-        assert!(((after - before).truncate() - Vec2::new(1.0, -2.0 / 3.0)).length() < 0.00001);
+        assert!(((after - before).truncate() - movement).length() < 0.00001);
     }
 
     #[test]
