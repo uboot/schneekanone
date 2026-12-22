@@ -185,7 +185,7 @@
               "value": 50
             },
             {
-              "name": "xLScore",
+              "name": "acceleration",
               "type": "int",
               "value": 20
             }
@@ -213,7 +213,7 @@
               "value": 200
             },
             {
-              "name": "xLScore",
+              "name": "acceleration",
               "type": "int",
               "value": 0
             }

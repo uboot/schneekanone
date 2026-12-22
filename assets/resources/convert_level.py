@@ -159,9 +159,15 @@ def convertMoveSprite(sprite):
     return newSprite
 
 def convertBonusSprite(sprite):
+    def convert_key(key):
+        if key == 'xLScore':
+            return 'acceleration'
+        else:
+            return key
+        
     newSprite = convertFixedSprite(sprite)
     newSprite['properties'] = [
-        {'name': key, 'type': 'int', 'value': sprite[key]}
+        {'name': convert_key(key), 'type': 'int', 'value': sprite[key]}
         for key in ('lives', 'score', 'xLScore')
     ]
     return newSprite

@@ -57,7 +57,7 @@ class LevelConversionTests(unittest.TestCase):
             self.assertEqual(obj['properties'], [
                 {'name': 'lives', 'type': 'int', 'value': 1},
                 {'name': 'score', 'type': 'int', 'value': 100},
-                {'name': 'xLScore', 'type': 'int', 'value': 25},
+                {'name': 'acceleration', 'type': 'int', 'value': 25},
             ])
             self.assertNotIn('propertytypes', obj)
 
@@ -170,7 +170,11 @@ class LevelConversionTests(unittest.TestCase):
                     for sprite in original['bonusSprites']:
                         for obj in objects[bonusStart:bonusStart + sprite['spriteCount']]:
                             self.assertEqual(obj['properties'], [
-                                {'name': key, 'type': 'int', 'value': sprite[key]}
+                                {
+                                    'name': key if key != 'xLScore' else 'acceleration', 
+                                    'type': 'int',
+                                    'value': sprite[key]
+                                }
                                 for key in ('lives', 'score', 'xLScore')
                             ])
                         bonusStart += sprite['spriteCount']

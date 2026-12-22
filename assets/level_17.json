@@ -337,7 +337,7 @@
               "value": 300
             },
             {
-              "name": "xLScore",
+              "name": "acceleration",
               "type": "int",
               "value": 0
             }
