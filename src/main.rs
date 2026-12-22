@@ -1,7 +1,9 @@
 mod animation;
+mod bonus;
 mod collision;
 mod level;
 mod player;
+mod score_display;
 
 use bevy::{
     camera::{ScalingMode, Viewport},
@@ -32,6 +34,8 @@ fn main() {
             level::LevelPlugin,
             player::PlayerPlugin,
             collision::CollisionPlugin,
+            bonus::BonusPlugin,
+            score_display::ScoreDisplayPlugin,
         ))
         .add_systems(Startup, setup_camera)
         .add_systems(Update, fit_viewport)

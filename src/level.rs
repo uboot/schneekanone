@@ -18,6 +18,7 @@ use thiserror::Error;
 
 use crate::{
     animation::{AnimationClip, AnimationFrame, TileAnimation},
+    bonus::Bonus,
     collision::{Collider, MaskAtlas},
     player::Player,
     sprite_depth, tiled_center,
@@ -166,6 +167,28 @@ struct Object {
     properties: Vec<Property>,
 }
 
+impl Object {
+    fn bonus_score(&self) -> Result<i64, String> {
+        let property = self
+            .properties
+            .iter()
+            .find(|property| property.name == "score")
+            .ok_or_else(|| format!("object {}: bonus is missing score property", self.id))?;
+        if property.kind != "int" {
+            return Err(format!(
+                "object {}: bonus score must have type 'int'",
+                self.id
+            ));
+        }
+        property.value.as_i64().ok_or_else(|| {
+            format!(
+                "object {}: bonus score must be a signed 64-bit integer",
+                self.id
+            )
+        })
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct Property {
     name: String,
@@ -244,6 +267,10 @@ impl Tileset {
 
     fn is_player(&self) -> bool {
         self.image == "player.png"
+    }
+
+    fn is_bonus(&self) -> bool {
+        self.image == "bonus_sprites.png"
     }
 
     fn mask_path(&self) -> Result<Option<PathBuf>, String> {
@@ -343,6 +370,9 @@ impl Map {
                         object.id, object.gid
                     ));
                 };
+                if self.tilesets[tileset_index].is_bonus() {
+                    object.bonus_score()?;
+                }
                 if self.tilesets[tileset_index].is_player() {
                     if Player::from_frame(frame).is_none() {
                         return Err(format!(
@@ -497,6 +527,9 @@ fn spawn_objects(
             if let Some(mask) = &masks[tileset_index] {
                 entity.insert(Collider(mask.clone()));
             }
+            if level.map.tilesets[tileset_index].is_bonus() {
+                entity.insert(Bonus(object.bonus_score()?));
+            }
             if let Some(clip) = animation {
                 entity.insert(TileAnimation::new(clip.clone()));
             }
@@ -615,6 +648,188 @@ mod tests {
         .unwrap();
         app.world_mut().flush();
         app
+    }
+
+    #[test]
+    fn validates_bonus_scores_as_signed_integers() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let bonus = map.layers[1]
+            .objects
+            .iter()
+            .position(|object| object.id == 12)
+            .unwrap();
+        for value in [i64::MIN, -5, 0, 100, i64::MAX] {
+            let property = map.layers[1].objects[bonus]
+                .properties
+                .iter_mut()
+                .find(|property| property.name == "score")
+                .unwrap();
+            property.value = Value::from(value);
+            assert_eq!(map.layers[1].objects[bonus].bonus_score().unwrap(), value);
+            map.validate().unwrap();
+        }
+        for json in [
+            "[]",
+            r#"[{"name":"score","type":"string","value":"100"}]"#,
+            r#"[{"name":"score","type":"int","value":9223372036854775808}]"#,
+            r#"[{"name":"score","type":"int","value":10},{"name":"score","type":"int","value":20}]"#,
+        ] {
+            map.layers[1].objects[bonus].properties = serde_json::from_str(json).unwrap();
+            let error = map.validate().unwrap_err();
+            assert!(error.contains("object 12"), "{error}");
+        }
+    }
+
+    #[test]
+    fn bonus_components_use_each_objects_score_and_preserve_session_score() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let source: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let mut second = source
+            .layers
+            .into_iter()
+            .flat_map(|layer| layer.objects)
+            .find(|object| object.id == 12)
+            .unwrap();
+        second.id = 999;
+        second
+            .properties
+            .iter_mut()
+            .find(|property| property.name == "score")
+            .unwrap()
+            .value = Value::from(-9);
+        map.layers[1].objects.push(second);
+        map.layers[0].objects[0].name = "chocolate".into();
+        map.validate().unwrap();
+        let (level, images) = test_level(map);
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<crate::collision::PlayerCollisions>()
+            .add_plugins(crate::bonus::BonusPlugin);
+        app.world_mut().resource_mut::<crate::bonus::Score>().0 = 42;
+        let mut layouts = Assets::<TextureAtlasLayout>::default();
+        spawn_objects(
+            &mut app.world_mut().commands(),
+            &level,
+            &mut layouts,
+            &images,
+        )
+        .unwrap();
+        app.world_mut().flush();
+        let mut query = app.world_mut().query::<(&Name, Option<&Bonus>)>();
+        let scores: Vec<_> = query
+            .iter(app.world())
+            .filter_map(|(name, bonus)| {
+                if name.as_str() == "chocolate (1)" {
+                    assert!(bonus.is_none());
+                }
+                bonus.map(|bonus| bonus.0)
+            })
+            .collect();
+        assert_eq!(scores, vec![100, -9]);
+        assert_eq!(app.world().resource::<crate::bonus::Score>().0, 42);
+        spawn_objects(
+            &mut app.world_mut().commands(),
+            &level,
+            &mut layouts,
+            &images,
+        )
+        .unwrap();
+        app.world_mut().flush();
+        assert_eq!(app.world().resource::<crate::bonus::Score>().0, 42);
+    }
+
+    #[test]
+    fn collects_exported_bonus_with_its_real_mask_and_score() {
+        use crate::{
+            bonus::{BonusPlugin, Score},
+            collision::CollisionPlugin,
+        };
+
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let player_gid = map.tilesets.last().unwrap().firstgid + 7;
+        let layer = &mut map.layers[1];
+        let player_id = layer.objects.last().unwrap().id;
+        layer
+            .objects
+            .retain(|object| object.id == 12 || object.id == player_id);
+        layer
+            .objects
+            .iter_mut()
+            .find(|object| object.id == player_id)
+            .unwrap()
+            .gid = player_gid;
+        map.validate().unwrap();
+        let (level, images) = test_level(map);
+        let find_pixel = |tileset_index: usize, frame: usize| {
+            let tileset = &level.map.tilesets[tileset_index];
+            let mask = images
+                .get(level.masks[tileset_index].as_ref().unwrap())
+                .unwrap();
+            let rect = tileset.atlas_layout().unwrap().textures[frame];
+            for y in 0..rect.height() {
+                for x in 0..rect.width() {
+                    let color = mask
+                        .get_color_at(rect.min.x + x, rect.min.y + y)
+                        .unwrap()
+                        .to_srgba();
+                    if color.red == 0.0
+                        && color.green == 0.0
+                        && color.blue == 0.0
+                        && color.alpha == 1.0
+                    {
+                        return Vec2::new(
+                            x as f32 + 0.5 - rect.width() as f32 / 2.0,
+                            rect.height() as f32 / 2.0 - y as f32 - 0.5,
+                        );
+                    }
+                }
+            }
+            panic!("expected an opaque mask pixel");
+        };
+        let player_local = find_pixel(level.map.tilesets.len() - 1, 7);
+        let bonus_local = find_pixel(1, 3);
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins((crate::player::PlayerPlugin, CollisionPlugin, BonusPlugin));
+        let mut layouts = Assets::default();
+        spawn_objects(
+            &mut app.world_mut().commands(),
+            &level,
+            &mut layouts,
+            &images,
+        )
+        .unwrap();
+        app.world_mut().flush();
+        let player = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        let bonus = app
+            .world_mut()
+            .query_filtered::<Entity, With<Bonus>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .entity_mut(bonus)
+            .get_mut::<Transform>()
+            .unwrap()
+            .translation = Vec3::ZERO;
+        app.world_mut()
+            .entity_mut(player)
+            .get_mut::<Transform>()
+            .unwrap()
+            .translation = (bonus_local - player_local - Vec2::X).extend(0.0);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(app.world().resource::<Score>().0, 100);
+        assert!(app.world().get_entity(bonus).is_err());
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(app.world().resource::<Score>().0, 100);
     }
 
     #[test]

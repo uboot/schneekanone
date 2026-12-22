@@ -9,11 +9,17 @@ use crate::{
 
 pub struct CollisionPlugin;
 
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct DetectCollisions;
+
 impl Plugin for CollisionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerCollisions>().add_systems(
             FixedUpdate,
-            detect_collisions.after(PlayerMovement).after(AnimateTiles),
+            detect_collisions
+                .in_set(DetectCollisions)
+                .after(PlayerMovement)
+                .after(AnimateTiles),
         );
     }
 }
@@ -463,6 +469,93 @@ mod tests {
         app.world_mut().despawn(player);
         app.world_mut().run_schedule(FixedUpdate);
         assert!(app.world().resource::<PlayerCollisions>().0.is_empty());
+    }
+
+    #[test]
+    fn movement_collision_collects_bonus_in_the_same_tick() {
+        use crate::bonus::{Bonus, BonusPlugin, Score};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins((crate::player::PlayerPlugin, CollisionPlugin, BonusPlugin));
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+
+        let bytes = vec![0, 0, 0, 255].repeat(10);
+        let frames: Vec<_> = (0..10).map(|x| URect::new(x, 0, x + 1, 1)).collect();
+        let player_mask =
+            Arc::new(MaskAtlas::from_image(&image(UVec2::new(10, 1), &bytes), &frames).unwrap());
+        let player = app
+            .world_mut()
+            .spawn((
+                Player::from_frame(7).unwrap(),
+                Collider(player_mask),
+                sprite(7, Vec2::ONE),
+                Transform::default(),
+            ))
+            .id();
+        let solid = Arc::new(mask(UVec2::ONE, &[UVec2::ZERO]));
+        let target = app
+            .world_mut()
+            .spawn((
+                Bonus(123),
+                Collider(solid.clone()),
+                sprite(0, Vec2::ONE),
+                Transform::from_xyz(1.5, 0.0, 0.0),
+            ))
+            .id();
+        let other = app
+            .world_mut()
+            .spawn((
+                Collider(solid),
+                sprite(0, Vec2::ONE),
+                Transform::from_xyz(1.5, 0.0, 0.0),
+            ))
+            .id();
+        let no_pixel_overlap = app
+            .world_mut()
+            .spawn((
+                Bonus(999),
+                Collider(Arc::new(mask(UVec2::ONE, &[]))),
+                sprite(0, Vec2::ONE),
+                Transform::from_xyz(1.5, 0.0, 0.0),
+            ))
+            .id();
+
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(app.world().resource::<Score>().0, 123);
+        assert!(app.world().get_entity(target).is_err());
+        assert!(app.world().get_entity(other).is_ok());
+        assert!(app.world().get_entity(no_pixel_overlap).is_ok());
+        assert_eq!(
+            app.world()
+                .entity(player)
+                .get::<Transform>()
+                .unwrap()
+                .translation
+                .x,
+            1.0
+        );
+        assert!(
+            app.world()
+                .resource::<PlayerCollisions>()
+                .0
+                .contains(&(player, target))
+        );
+
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(app.world().resource::<Score>().0, 123);
+        assert_eq!(
+            app.world()
+                .entity(player)
+                .get::<Transform>()
+                .unwrap()
+                .translation
+                .x,
+            2.0
+        );
     }
 
     #[test]
