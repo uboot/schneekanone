@@ -10,6 +10,7 @@ impl Plugin for BonusPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Score>()
             .init_resource::<AccelerationCredits>()
+            .init_resource::<Lives>()
             .add_systems(FixedUpdate, collect_bonuses.after(DetectCollisions));
     }
 }
@@ -22,10 +23,21 @@ pub(crate) struct Score(pub(crate) i64);
 #[derive(Resource, Default)]
 pub(crate) struct AccelerationCredits(pub(crate) i64);
 
+/// Player lives for the current game session.
+#[derive(Resource)]
+pub(crate) struct Lives(pub(crate) i64);
+
+impl Default for Lives {
+    fn default() -> Self {
+        Self(3)
+    }
+}
+
 #[derive(Component)]
 pub(crate) struct Bonus {
     pub(crate) score: i64,
     pub(crate) acceleration: i64,
+    pub(crate) lives: i64,
 }
 
 fn collect_bonuses(
@@ -34,6 +46,7 @@ fn collect_bonuses(
     bonuses: Query<&Bonus>,
     mut score: ResMut<Score>,
     mut credits: ResMut<AccelerationCredits>,
+    mut lives: ResMut<Lives>,
 ) {
     let mut processed = HashSet::new();
     for &(_, target) in &collisions.0 {
@@ -57,8 +70,17 @@ fn collect_bonuses(
             );
             continue;
         };
+        let life_award = bonus.lives.max(0);
+        let Some(lives_total) = lives.0.checked_add(life_award) else {
+            error!(
+                "Could not collect bonus {target}: adding {life_award} to lives {} overflows",
+                lives.0
+            );
+            continue;
+        };
         score.0 = total;
         credits.0 = credit_total;
+        lives.0 = lives_total;
         commands.entity(target).despawn();
     }
 }
@@ -80,12 +102,14 @@ mod tests {
         let mut app = app();
         assert_eq!(app.world().resource::<Score>().0, 0);
         assert_eq!(app.world().resource::<AccelerationCredits>().0, 0);
+        assert_eq!(app.world().resource::<Lives>().0, 3);
         let player = app.world_mut().spawn_empty().id();
         let first = app
             .world_mut()
             .spawn(Bonus {
                 score: 100,
                 acceleration: 10,
+                lives: 2,
             })
             .id();
         let second = app
@@ -93,6 +117,7 @@ mod tests {
             .spawn(Bonus {
                 score: -25,
                 acceleration: -3,
+                lives: i64::MIN,
             })
             .id();
         let zero = app
@@ -100,6 +125,7 @@ mod tests {
             .spawn(Bonus {
                 score: 0,
                 acceleration: 0,
+                lives: 0,
             })
             .id();
         let other = app.world_mut().spawn_empty().id();
@@ -114,6 +140,7 @@ mod tests {
         app.world_mut().run_schedule(FixedUpdate);
         assert_eq!(app.world().resource::<Score>().0, 75);
         assert_eq!(app.world().resource::<AccelerationCredits>().0, 7);
+        assert_eq!(app.world().resource::<Lives>().0, 5);
         for id in [first, second, zero] {
             assert!(app.world().get_entity(id).is_err());
         }
@@ -121,25 +148,29 @@ mod tests {
         app.world_mut().run_schedule(FixedUpdate);
         assert_eq!(app.world().resource::<Score>().0, 75);
         assert_eq!(app.world().resource::<AccelerationCredits>().0, 7);
+        assert_eq!(app.world().resource::<Lives>().0, 5);
     }
 
     #[test]
-    fn either_overflow_leaves_both_values_and_bonus_unchanged() {
-        for (initial_score, initial_credits, award_score, award_credits) in [
-            (i64::MAX, 8, 1, 4),
-            (i64::MIN, 8, -1, 4),
-            (8, i64::MAX, 4, 1),
-            (8, i64::MIN, 4, -1),
+    fn any_overflow_leaves_all_values_and_bonus_unchanged() {
+        for (initial_score, initial_credits, initial_lives, award_score, award_credits) in [
+            (i64::MAX, 8, 2, 1, 4),
+            (i64::MIN, 8, 2, -1, 4),
+            (8, i64::MAX, 2, 4, 1),
+            (8, i64::MIN, 2, 4, -1),
+            (8, 8, i64::MAX, 4, 4),
         ] {
             let mut app = app();
             app.world_mut().resource_mut::<Score>().0 = initial_score;
             app.world_mut().resource_mut::<AccelerationCredits>().0 = initial_credits;
+            app.world_mut().resource_mut::<Lives>().0 = initial_lives;
             let player = app.world_mut().spawn_empty().id();
             let target = app
                 .world_mut()
                 .spawn(Bonus {
                     score: award_score,
                     acceleration: award_credits,
+                    lives: 1,
                 })
                 .id();
             let valid = app
@@ -147,6 +178,7 @@ mod tests {
                 .spawn(Bonus {
                     score: 0,
                     acceleration: 0,
+                    lives: 0,
                 })
                 .id();
             app.world_mut().resource_mut::<PlayerCollisions>().0 =
@@ -157,6 +189,7 @@ mod tests {
                 app.world().resource::<AccelerationCredits>().0,
                 initial_credits
             );
+            assert_eq!(app.world().resource::<Lives>().0, initial_lives);
             assert!(app.world().get_entity(target).is_ok());
             assert!(app.world().get_entity(valid).is_err());
         }

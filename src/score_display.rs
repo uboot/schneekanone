@@ -2,15 +2,21 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     HEIGHT, WIDTH,
-    bonus::{AccelerationCredits, Score},
+    bonus::{AccelerationCredits, Lives, Score},
 };
 
 pub struct ScoreDisplayPlugin;
 
 impl Plugin for ScoreDisplayPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_score_display)
-            .add_systems(Update, (update_score_display, update_acceleration_display));
+        app.add_systems(Startup, spawn_score_display).add_systems(
+            Update,
+            (
+                update_score_display,
+                update_acceleration_display,
+                update_lives_display,
+            ),
+        );
     }
 }
 
@@ -19,6 +25,9 @@ struct ScoreDisplay;
 
 #[derive(Component)]
 struct AccelerationDisplay;
+
+#[derive(Component)]
+struct LivesDisplay;
 
 fn display_text(value: i64, y: f32) -> impl Bundle {
     (
@@ -37,9 +46,17 @@ fn spawn_score_display(
     mut commands: Commands,
     score: Res<Score>,
     credits: Res<AccelerationCredits>,
+    lives: Res<Lives>,
 ) {
     commands.spawn((ScoreDisplay, display_text(score.0, 385.0)));
     commands.spawn((AccelerationDisplay, display_text(credits.0, 415.0)));
+    commands.spawn((LivesDisplay, display_text(lives.0, 355.0)));
+}
+
+fn update_lives_display(lives: Res<Lives>, mut display: Single<&mut Text2d, With<LivesDisplay>>) {
+    if lives.is_changed() {
+        display.0 = lives.0.to_string();
+    }
 }
 
 fn update_acceleration_display(
@@ -102,10 +119,24 @@ mod tests {
         assert_eq!(*anchor, Anchor::TOP_LEFT);
         assert_eq!(font.font_size, score_font.font_size);
         assert_eq!(color.0, Color::BLACK);
+        let mut lives_displays = app.world_mut().query_filtered::<(
+            &Text2d,
+            &Transform,
+            &Anchor,
+            &TextFont,
+            &TextColor,
+        ), With<LivesDisplay>>();
+        let (text, transform, anchor, font, color) = lives_displays.single(app.world()).unwrap();
+        assert_eq!(text.0, "3");
+        assert_eq!(transform.translation, position + Vec3::new(0.0, 30.0, 0.0));
+        assert_eq!(*anchor, Anchor::TOP_LEFT);
+        assert_eq!(font.font_size, score_font.font_size);
+        assert_eq!(color.0, Color::BLACK);
 
         for value in [100, -1234, i64::MIN] {
             app.world_mut().resource_mut::<Score>().0 = value;
             app.world_mut().resource_mut::<AccelerationCredits>().0 = value;
+            app.world_mut().resource_mut::<Lives>().0 = value;
             app.world_mut().run_schedule(Update);
             let (text, transform, anchor, _, _) = displays.single(app.world()).unwrap();
             assert_eq!(text.0, value.to_string());
@@ -116,6 +147,10 @@ mod tests {
             assert_eq!(text.0, value.to_string());
             assert_eq!(transform.translation, position + Vec3::new(0.0, -30.0, 0.0));
             assert_eq!(*anchor, Anchor::TOP_LEFT);
+            let (text, transform, anchor, _, _) = lives_displays.single(app.world()).unwrap();
+            assert_eq!(text.0, value.to_string());
+            assert_eq!(transform.translation, position + Vec3::new(0.0, 30.0, 0.0));
+            assert_eq!(*anchor, Anchor::TOP_LEFT);
         }
     }
 
@@ -124,6 +159,7 @@ mod tests {
         let mut app = app();
         app.world_mut().resource_mut::<Score>().0 = 5;
         app.world_mut().resource_mut::<AccelerationCredits>().0 = 7;
+        app.world_mut().resource_mut::<Lives>().0 = 4;
         app.update();
         let mut texts = app
             .world_mut()
@@ -133,6 +169,10 @@ mod tests {
             .world_mut()
             .query_filtered::<&Text2d, With<AccelerationDisplay>>();
         assert_eq!(acceleration_texts.single(app.world()).unwrap().0, "7");
+        let mut lives_texts = app
+            .world_mut()
+            .query_filtered::<&Text2d, With<LivesDisplay>>();
+        assert_eq!(lives_texts.single(app.world()).unwrap().0, "4");
 
         let player = app.world_mut().spawn_empty().id();
         let first = app
@@ -140,6 +180,7 @@ mod tests {
             .spawn(Bonus {
                 score: 100,
                 acceleration: 40,
+                lives: 1,
             })
             .id();
         let second = app
@@ -147,6 +188,7 @@ mod tests {
             .spawn(Bonus {
                 score: -20,
                 acceleration: -10,
+                lives: 2,
             })
             .id();
         app.world_mut().resource_mut::<PlayerCollisions>().0 =
@@ -158,6 +200,8 @@ mod tests {
         assert_eq!(texts.single(app.world()).unwrap().0, "85");
         assert_eq!(app.world().resource::<AccelerationCredits>().0, 37);
         assert_eq!(acceleration_texts.single(app.world()).unwrap().0, "37");
+        assert_eq!(app.world().resource::<Lives>().0, 7);
+        assert_eq!(lives_texts.single(app.world()).unwrap().0, "7");
         assert!(app.world().get_entity(first).is_err());
         assert!(app.world().get_entity(second).is_err());
     }
@@ -215,6 +259,22 @@ mod tests {
                 );
             let expected = viewport_position.as_vec2()
                 + Vec2::new(70.0, 385.0) * (viewport_size.y as f32 / HEIGHT);
+            assert!(
+                (pixel - expected).length() < 0.001,
+                "{window_size:?}: {pixel:?} != {expected:?}"
+            );
+            let mut lives = app
+                .world_mut()
+                .query_filtered::<&Transform, With<LivesDisplay>>();
+            let position = lives.single(app.world()).unwrap().translation;
+            let clip = projection.get_clip_from_view().project_point3(position);
+            let pixel = viewport_position.as_vec2()
+                + Vec2::new(
+                    (clip.x + 1.0) * viewport_size.x as f32 / 2.0,
+                    (1.0 - clip.y) * viewport_size.y as f32 / 2.0,
+                );
+            let expected = viewport_position.as_vec2()
+                + Vec2::new(70.0, 355.0) * (viewport_size.y as f32 / HEIGHT);
             assert!(
                 (pixel - expected).length() < 0.001,
                 "{window_size:?}: {pixel:?} != {expected:?}"
