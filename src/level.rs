@@ -308,7 +308,7 @@ impl Tileset {
                 return Err(format!("invalid or duplicate tile ID {}", tile.id));
             }
             if let Some(frames) = &tile.animation {
-                if self.columns == 0 || self.is_player() {
+                if self.is_single_image() || self.is_player() {
                     return Err(format!("tile {} uses an unsupported animation", tile.id));
                 }
                 AnimationClip::new(frames).map_err(|error| format!("tile {}: {error}", tile.id))?;
@@ -333,8 +333,12 @@ impl Tileset {
         self.image == "bonus_sprites.png"
     }
 
+    fn is_single_image(&self) -> bool {
+        self.columns == 0 || self.image == "background.png"
+    }
+
     fn mask_path(&self) -> Result<Option<PathBuf>, String> {
-        if self.columns == 0 {
+        if self.is_single_image() {
             return Ok(None);
         }
         let image = Path::new(&self.image);
@@ -352,7 +356,7 @@ impl Tileset {
     }
 
     fn atlas_layout(&self) -> Option<TextureAtlasLayout> {
-        (self.columns > 0).then(|| {
+        (!self.is_single_image()).then(|| {
             TextureAtlasLayout::from_grid(
                 UVec2::new(self.tilewidth, self.tileheight),
                 self.columns,
@@ -386,7 +390,7 @@ impl Map {
                 || tileset.tilewidth == 0
                 || tileset.tileheight == 0
                 || tileset.image.is_empty()
-                || (tileset.columns == 0 && tileset.tilecount != 1)
+                || (tileset.is_single_image() && tileset.tilecount != 1)
             {
                 return Err(format!(
                     "invalid tileset starting at GID {}",
@@ -1266,6 +1270,34 @@ mod tests {
     }
 
     #[test]
+    fn background_is_unmasked_with_legacy_and_tiled_columns() {
+        for columns in [0, 1] {
+            let mut map: Map =
+                serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+            map.tilesets[0].columns = columns;
+            let mut app = spawn_test_level(map);
+            let mut sprites = app
+                .world_mut()
+                .query::<(&Name, &Sprite, Option<&Collider>)>();
+            let sprites: HashMap<_, _> = sprites
+                .iter(app.world())
+                .map(|(name, sprite, collider)| {
+                    (
+                        name.as_str(),
+                        (sprite.texture_atlas.is_some(), collider.is_some()),
+                    )
+                })
+                .collect();
+            assert_eq!(sprites["background (1)"], (false, false));
+            assert_eq!(sprites["finish (13)"], (true, true));
+        }
+
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        map.tilesets[0].tilecount = 2;
+        assert!(map.validate().unwrap_err().contains("invalid tileset"));
+    }
+
+    #[test]
     fn asset_pipeline_requires_decodable_masks_before_spawning() {
         for mode in ["valid", "missing", "invalid"] {
             let directory = Dir::default();
@@ -1365,9 +1397,12 @@ mod tests {
 
     #[test]
     fn resolves_atlas_gids_and_rejects_gaps() {
-        let map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
         assert_eq!(map.tileset_for(1), Some((0, 0)));
         assert_eq!(map.tileset_for(13), Some((2, 7)));
+        map.tilesets[2].tilecount = 15;
+        assert_eq!(map.tileset_for(20), Some((2, 14)));
+        map.tilesets[2].tilecount = 14;
         assert_eq!(map.tileset_for(20), None);
         assert_eq!(map.tileset_for(39), Some((6, 3)));
         assert_eq!(map.tileset_for(1000), None);
@@ -1532,7 +1567,7 @@ mod tests {
     #[test]
     fn rejects_unknown_gids_and_flips() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
-        map.layers[0].objects[0].gid = 20;
+        map.layers[0].objects[0].gid = 1000;
         assert!(map.validate().unwrap_err().contains("unknown GID"));
         map.layers[0].objects[0].gid = 0x8000_0001;
         assert!(map.validate().unwrap_err().contains("tile flips"));

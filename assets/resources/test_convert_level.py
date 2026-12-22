@@ -151,6 +151,13 @@ class LevelConversionTests(unittest.TestCase):
                     with output.open(encoding='utf-8') as stream:
                         level = json.load(stream)
                     tilesets = {tileset['name']: tileset for tileset in level['tilesets']}
+                    background = tilesets['background']
+                    self.assertEqual(
+                        (background['columns'], background['imagewidth'],
+                         background['imageheight'], background['tilecount']),
+                        (1, 640, 480, 1),
+                    )
+                    self.assertEqual(tilesets['fence']['tilecount'], 15)
                     self.assertEqual(tilesets['snow_groomer']['tiles'], [
                         {'id': 0, 'animation': [
                             {'tileid': frame, 'duration': 500} for frame in (0, 1, 2)
@@ -173,6 +180,10 @@ class LevelConversionTests(unittest.TestCase):
                     )
                     self.assertEqual(len(objects), expectedCount + 2)
                     self.assertEqual(level['nextobjectid'], expectedCount + 4)
+                    all_objects = [obj for layer in level['layers'] for obj in layer['objects']]
+                    ids = [obj['id'] for obj in all_objects]
+                    self.assertEqual(len(ids), len(set(ids)))
+                    self.assertEqual(level['nextobjectid'], max(ids) + 1)
                     for obj in objects:
                         self.assertNotIn('propertytypes', obj)
                         if 'properties' in obj:

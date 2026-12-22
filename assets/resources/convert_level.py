@@ -226,7 +226,7 @@ def main():
         objects.append({
             "gid": 21,
             "height": 128,
-            "id": 13,
+            "id": len(objects) + 2,
             "name": "finish",
             "opacity": 1,
             "rotation": 0,
@@ -241,7 +241,7 @@ def main():
         objects.append( {
             "gid": 47,
             "height": 64,
-            "id": 14,
+            "id": len(objects) + 2,
             "name": "player",
             "opacity": 1,
             "rotation": 0,

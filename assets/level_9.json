@@ -285,7 +285,7 @@
         {
           "gid": 21,
           "height": 128,
-          "id": 13,
+          "id": 20,
           "name": "finish",
           "opacity": 1,
           "rotation": 0,
@@ -298,7 +298,7 @@
         {
           "gid": 47,
           "height": 64,
-          "id": 14,
+          "id": 21,
           "name": "player",
           "opacity": 1,
           "rotation": 0,
@@ -323,9 +323,11 @@
   "tileheight": 32,
   "tilesets": [
     {
-      "columns": 0,
+      "columns": 1,
       "firstgid": 1,
       "image": "background.png",
+      "imageheight": 480,
+      "imagewidth": 640,
       "margin": 0,
       "name": "background",
       "spacing": 0,
@@ -355,7 +357,7 @@
       "margin": 0,
       "name": "fence",
       "spacing": 0,
-      "tilecount": 14,
+      "tilecount": 15,
       "tileheight": 64,
       "tilewidth": 64
     },
