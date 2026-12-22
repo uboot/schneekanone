@@ -525,7 +525,22 @@
       "spacing": 0,
       "tilecount": 12,
       "tileheight": 64,
-      "tilewidth": 64
+      "tilewidth": 64,
+      "tiles": [
+        {
+          "id": 4,
+          "animation": [
+            {
+              "tileid": 4,
+              "duration": 10000
+            },
+            {
+              "tileid": 5,
+              "duration": 10000
+            }
+          ]
+        }
+      ]
     },
     {
       "columns": 3,
@@ -538,7 +553,43 @@
       "spacing": 0,
       "tilecount": 6,
       "tileheight": 64,
-      "tilewidth": 64
+      "tilewidth": 64,
+      "tiles": [
+        {
+          "id": 0,
+          "animation": [
+            {
+              "tileid": 0,
+              "duration": 500
+            },
+            {
+              "tileid": 1,
+              "duration": 500
+            },
+            {
+              "tileid": 2,
+              "duration": 500
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "animation": [
+            {
+              "tileid": 5,
+              "duration": 500
+            },
+            {
+              "tileid": 4,
+              "duration": 500
+            },
+            {
+              "tileid": 3,
+              "duration": 500
+            }
+          ]
+        }
+      ]
     },
     {
       "columns": 10,

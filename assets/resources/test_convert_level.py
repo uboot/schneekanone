@@ -8,10 +8,41 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from convert_level import convertLevel, convertMoveSprite, readLevel
+from convert_level import add_animations, convertLevel, convertMoveSprite, readLevel
+from sprite_resources import read_resources
 
 
 class LevelConversionTests(unittest.TestCase):
+    def test_animation_rejects_unsupported_or_unmapped_templates(self):
+        source = Path(__file__).resolve().parent
+        sprites = read_resources(source)
+        with (source / 'level_template.json').open(encoding='utf-8') as stream:
+            template = json.load(stream)
+        for field, value, message in (
+            ('celDelayMult', 2, 'unsupported'),
+            ('celDelay', 0, 'unsupported'),
+            ('cicnIDs', [230, 231, 999], 'cel IDs'),
+            ('celIndex', 4, 'starting cel index'),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                add_animations(template, {'00205': {**sprites['00205'], field: value}})
+        with self.assertRaisesRegex(ValueError, 'unmapped automatic'):
+            add_animations(template, {'00206': {**sprites['00206'], 'celDelay': 1}})
+
+    def test_animation_uses_starting_cel_and_validates_tileset_bounds(self):
+        source = Path(__file__).resolve().parent
+        sprite = read_resources(source)['00214']
+        with (source / 'level_template.json').open(encoding='utf-8') as stream:
+            template = json.load(stream)
+        add_animations(template, {'00214': {**sprite, 'celIndex': 2}})
+        tileset = next(t for t in template['tilesets'] if t['name'] == 'snow_groomer')
+        self.assertEqual(tileset['tiles'][0]['id'], 3)
+        self.assertEqual([frame['tileid'] for frame in tileset['tiles'][0]['animation']],
+                         [4, 3, 5])
+        tileset['tilecount'] = 5
+        with self.assertRaisesRegex(ValueError, 'outside tileset'):
+            add_animations(template, {'00214': sprite})
+
     def test_reads_stream_and_exports_bonus_rewards_for_each_copy(self):
         data = (
             struct.pack('>h', 0)
@@ -70,8 +101,11 @@ class LevelConversionTests(unittest.TestCase):
             root = Path(temporary)
             resources = root / 'assets' / 'resources'
             resources.mkdir(parents=True)
-            for name in ('convert_level.py', 'constant.py', 'level_template.json'):
+            for name in ('convert_level.py', 'constant.py', 'level_template.json',
+                         'sprite_resources.py'):
                 shutil.copyfile(source / name, resources / name)
+            for sprite in read_resources(source).values():
+                shutil.copyfile(source / sprite['filename'], resources / sprite['filename'])
             for levelID in range(1000, 1019):
                 name = f'{levelID:05d}'
                 shutil.copyfile(source / name, resources / name)
@@ -83,6 +117,12 @@ class LevelConversionTests(unittest.TestCase):
 
             outputs = list((root / 'assets').glob('level_*.json'))
             self.assertEqual(len(outputs), 19)
+            first_export = {output.name: output.read_bytes() for output in outputs}
+            subprocess.run(
+                [sys.executable, str(resources / 'convert_level.py')],
+                cwd=root, check=True,
+            )
+            self.assertEqual(first_export, {output.name: output.read_bytes() for output in outputs})
             for levelID in range(1000, 1019):
                 with self.subTest(level=levelID):
                     with (source / f'{levelID:05d}').open('rb') as stream:
@@ -90,6 +130,21 @@ class LevelConversionTests(unittest.TestCase):
                     output = root / 'assets' / f'level_{levelID - 999}.json'
                     with output.open(encoding='utf-8') as stream:
                         level = json.load(stream)
+                    tilesets = {tileset['name']: tileset for tileset in level['tilesets']}
+                    self.assertEqual(tilesets['snow_groomer']['tiles'], [
+                        {'id': 0, 'animation': [
+                            {'tileid': frame, 'duration': 500} for frame in (0, 1, 2)
+                        ]},
+                        {'id': 3, 'animation': [
+                            {'tileid': frame, 'duration': 500} for frame in (5, 4, 3)
+                        ]},
+                    ])
+                    self.assertEqual(tilesets['obstacles']['tiles'], [
+                        {'id': 4, 'animation': [
+                            {'tileid': frame, 'duration': 10000} for frame in (4, 5)
+                        ]},
+                    ])
+                    self.assertNotIn('tiles', tilesets['player'])
                     objects = level['layers'][1]['objects']
                     expectedCount = sum(
                         sprite['spriteCount']

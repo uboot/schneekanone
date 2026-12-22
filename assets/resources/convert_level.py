@@ -3,20 +3,66 @@ import struct
 from pathlib import Path
 
 from constant import FRAMES_PER_SECOND, KEY_TO_SPRITE_MAP, ID_TO_KEY_MAP
+from sprite_resources import read_resources
+
+# Maps legacy cicn IDs to atlas-local frame IDs in the Phaser prototype.
+ANIMATION_FRAMES = {
+    '00205': ('snow_groomer', {230: 0, 231: 1, 232: 2}),
+    '00214': ('snow_groomer', {320: 5, 321: 4, 322: 3}),
+    '00227': ('obstacles', {360: 4, 361: 5}),
+}
+
+
+def add_animations(level, sprites):
+    for resource_id, sprite in sprites.items():
+        delay = sprite['celDelay']
+        if delay < 0:
+            continue
+        if resource_id not in ANIMATION_FRAMES:
+            raise ValueError(f'{resource_id}: unmapped automatic sprite animation')
+        if delay == 0 or sprite['celDelayMult'] != 1:
+            raise ValueError(f'{resource_id}: unsupported cel delay or multiplier')
+        duration, remainder = divmod(delay * 1000, FRAMES_PER_SECOND)
+        if duration <= 0 or remainder:
+            raise ValueError(f'{resource_id}: frame duration must be a positive whole millisecond')
+
+        tileset_name, frame_map = ANIMATION_FRAMES[resource_id]
+        cels = sprite['cicnIDs']
+        if (len(cels) != sprite['celCount'] or len(cels) != len(frame_map)
+                or set(cels) != set(frame_map)):
+            raise ValueError(f'{resource_id}: cel IDs do not match the atlas mapping')
+        index = sprite['celIndex']
+        if not 1 <= index <= len(cels):
+            raise ValueError(f'{resource_id}: invalid starting cel index {index}')
+
+        matches = [tileset for tileset in level['tilesets'] if tileset['name'] == tileset_name]
+        if len(matches) != 1:
+            raise ValueError(f'{resource_id}: expected one {tileset_name} tileset')
+        tileset = matches[0]
+        sprite_gid = KEY_TO_SPRITE_MAP[ID_TO_KEY_MAP[int(resource_id)]]['gid']
+        tile_id = sprite_gid - tileset['firstgid']
+        frame_ids = [frame_map[cel] for cel in cels[index - 1:] + cels[:index - 1]]
+        if any(not 0 <= frame < tileset['tilecount'] for frame in [tile_id, *frame_ids]):
+            raise ValueError(f'{resource_id}: object GID or animation frame outside tileset')
+
+        tiles = tileset.setdefault('tiles', [])
+        matching_tiles = [tile for tile in tiles if tile['id'] == tile_id]
+        if len(matching_tiles) > 1:
+            raise ValueError(f'{resource_id}: duplicate tile definition {tile_id}')
+        if matching_tiles:
+            tile = matching_tiles[0]
+        else:
+            tile = {'id': tile_id}
+            tiles.append(tile)
+        if 'animation' in tile:
+            raise ValueError(f'{resource_id}: tile {tile_id} already has an animation')
+        tile['animation'] = [
+            {'tileid': frame, 'duration': duration} for frame in frame_ids
+        ]
 
 def readShort(stream):
     v, = struct.unpack('>h', stream.read(2))
     return v
-
-def readLong(stream):
-    v, = struct.unpack('>l', stream.read(4))
-    return v
-
-def readOSType(stream):
-    data = []
-    for i in range(4):
-        data += struct.unpack('c', stream.read(1))
-    return ''.join(data)
 
 def readFixedSprite(stream):
     data = {
@@ -57,22 +103,6 @@ def readBonusSprite(stream):
         'lives': readShort(stream),
         'score': readShort(stream),
         'xLScore': readShort(stream)
-    }
-    return data
-
-def readSpriteTemplate(stream):
-    data = {
-        'id': readOSType(stream),
-        'horzPosition': readShort(stream),
-        'vertPosition': readShort(stream),
-        'moveDelay': readLong(stream),
-        'moveDelayMult': readLong(stream),
-        'celDelay': readLong(stream),
-        'celDelayMult': readLong(stream),
-        'visible': readShort(stream),
-        'celIndex': readShort(stream),
-        'celCount': readShort(stream),
-        'cicnIDs': readShort(stream)
     }
     return data
 
@@ -175,6 +205,11 @@ def convertLevel(level):
 
 def main():
     resources = Path(__file__).resolve().parent
+    sprites = read_resources(resources)
+    with (resources / 'level_template.json').open(encoding='utf-8') as stream:
+        template = json.load(stream)
+    add_animations(template, sprites)
+
     for levelID in range(1000, 1019):
         with (resources / f'{levelID:05d}').open('rb') as stream:
             objects = convertLevel(readLevel(stream))
@@ -209,15 +244,12 @@ def main():
             "y": 84
             })
         
-        with (resources / 'level_template.json').open(encoding='utf-8') as stream:
-            level = json.load(stream)
-
-        level['layers'][1]['objects'] = objects
-        level['nextobjectid'] = len(objects) + 2
+        template['layers'][1]['objects'] = objects
+        template['nextobjectid'] = len(objects) + 2
 
         output = resources.parent / f'level_{levelID - 999}.json'
         with output.open('w', encoding='utf-8') as stream:
-            json.dump(level, stream, indent=2)
+            json.dump(template, stream, indent=2)
 
 
 if __name__ == '__main__':
