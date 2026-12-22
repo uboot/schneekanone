@@ -34,7 +34,7 @@ impl Plugin for PlayerPlugin {
 pub(crate) struct Player {
     direction: usize,
     turn_countdown: u8,
-    dead: bool,
+    failure: Option<PlayerFailure>,
     pub(crate) on_ice: bool,
     pub(crate) on_grass: bool,
 }
@@ -44,14 +44,24 @@ impl Default for Player {
         Self {
             direction: 5,
             turn_countdown: TURN_DELAY_TICKS,
-            dead: false,
+            failure: None,
             on_ice: false,
             on_grass: false,
         }
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlayerFailure {
+    LeftSlope,
+    PassedEnd,
+}
+
 impl Player {
+    pub(crate) fn failure(&self) -> Option<PlayerFailure> {
+        self.failure
+    }
+
     pub(crate) fn from_frame(frame: usize) -> Option<Self> {
         (frame < DIRECTIONS.len()).then_some(Self {
             direction: frame,
@@ -115,7 +125,7 @@ fn move_player(
     mut players: Query<(&mut Player, &mut Transform, &mut Sprite)>,
 ) {
     for (mut player, mut transform, mut sprite) in &mut players {
-        if player.dead {
+        if player.failure.is_some() {
             continue;
         }
         let movement = player.update(
@@ -131,11 +141,9 @@ fn move_player(
         }
         let center = transform.translation.truncate();
         if outside_slope(center) {
-            player.dead = true;
-            info!("Player left the slope");
+            player.failure = Some(PlayerFailure::LeftSlope);
         } else if past_end_of_slope(center) {
-            player.dead = true;
-            info!("Player passed the end of the slope");
+            player.failure = Some(PlayerFailure::PassedEnd);
         }
     }
 }
@@ -252,7 +260,7 @@ mod tests {
             .entity_mut(player)
             .get_mut::<Player>()
             .unwrap()
-            .dead = true;
+            .failure = Some(PlayerFailure::LeftSlope);
         let stopped = app
             .world()
             .entity(player)
@@ -335,11 +343,21 @@ mod tests {
                 .id();
 
             app.world_mut().run_schedule(FixedUpdate);
-            assert!(!app.world().entity(player).get::<Player>().unwrap().dead);
+            assert!(
+                app.world()
+                    .entity(player)
+                    .get::<Player>()
+                    .unwrap()
+                    .failure
+                    .is_none()
+            );
 
             app.world_mut().run_schedule(FixedUpdate);
             let entity = app.world().entity(player);
-            assert!(entity.get::<Player>().unwrap().dead);
+            assert_eq!(
+                entity.get::<Player>().unwrap().failure,
+                Some(PlayerFailure::PassedEnd)
+            );
             let stopped = entity.get::<Transform>().unwrap().translation;
             assert!(!outside_slope(stopped.truncate()));
             assert!(past_end_of_slope(stopped.truncate()));
@@ -351,7 +369,10 @@ mod tests {
                 app.world_mut().run_schedule(FixedUpdate);
             }
             let entity = app.world().entity(player);
-            assert!(entity.get::<Player>().unwrap().dead);
+            assert_eq!(
+                entity.get::<Player>().unwrap().failure,
+                Some(PlayerFailure::PassedEnd)
+            );
             assert_eq!(entity.get::<Player>().unwrap().direction, 7);
             assert_eq!(entity.get::<Transform>().unwrap().translation, stopped);
         }
@@ -389,7 +410,10 @@ mod tests {
             .iter()
             .map(|&id| {
                 let entity = app.world().entity(id);
-                assert!(entity.get::<Player>().unwrap().dead);
+                assert_eq!(
+                    entity.get::<Player>().unwrap().failure,
+                    Some(PlayerFailure::LeftSlope)
+                );
                 let translation = entity.get::<Transform>().unwrap().translation;
                 assert!(outside_slope(translation.truncate()));
                 (translation, entity.get::<Player>().unwrap().direction)
@@ -404,7 +428,10 @@ mod tests {
         }
         for (&id, (translation, direction)) in players.iter().zip(stopped) {
             let entity = app.world().entity(id);
-            assert!(entity.get::<Player>().unwrap().dead);
+            assert_eq!(
+                entity.get::<Player>().unwrap().failure,
+                Some(PlayerFailure::LeftSlope)
+            );
             assert_eq!(entity.get::<Player>().unwrap().direction, direction);
             assert_eq!(entity.get::<Transform>().unwrap().translation, translation);
         }

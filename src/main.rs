@@ -4,6 +4,7 @@ mod collision;
 mod grass;
 mod ice;
 mod level;
+mod level_outcome;
 mod player;
 mod score_display;
 
@@ -39,6 +40,7 @@ fn main() {
             ice::IcePlugin,
             grass::GrassPlugin,
             bonus::BonusPlugin,
+            level_outcome::LevelOutcomePlugin,
             score_display::ScoreDisplayPlugin,
         ))
         .add_systems(Startup, (setup_camera, set_game_speed))

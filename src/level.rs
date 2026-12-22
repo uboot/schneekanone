@@ -22,6 +22,7 @@ use crate::{
     collision::{Collider, MaskAtlas},
     grass::Grass,
     ice::Ice,
+    level_outcome::Finish,
     player::Player,
     sprite_depth, tiled_center,
 };
@@ -608,6 +609,9 @@ fn spawn_objects(
             if object.name == "grass" {
                 entity.insert(Grass);
             }
+            if object.name == "finish" {
+                entity.insert(Finish);
+            }
             if level.map.tilesets[tileset_index].is_bonus() {
                 entity.insert(Bonus {
                     score: object.bonus_score()?,
@@ -740,6 +744,150 @@ mod tests {
         app
     }
 
+    fn mask_pixel_center(
+        level: &Level,
+        images: &Assets<Image>,
+        index: usize,
+        frame: usize,
+    ) -> Vec2 {
+        let mask = images.get(level.masks[index].as_ref().unwrap()).unwrap();
+        let rect = level.map.tilesets[index].atlas_layout().unwrap().textures[frame];
+        let pixel = (0..rect.height())
+            .flat_map(|y| (0..rect.width()).map(move |x| UVec2::new(x, y)))
+            .find(|pixel| {
+                let color = mask
+                    .get_color_at(rect.min.x + pixel.x, rect.min.y + pixel.y)
+                    .unwrap()
+                    .to_srgba();
+                color.red == 0.0 && color.green == 0.0 && color.blue == 0.0 && color.alpha == 1.0
+            })
+            .unwrap();
+        Vec2::new(
+            pixel.x as f32 + 0.5 - rect.width() as f32 / 2.0,
+            rect.height() as f32 / 2.0 - pixel.y as f32 - 0.5,
+        )
+    }
+
+    #[test]
+    fn finish_marker_uses_exact_object_name_not_atlas_and_respects_visibility() {
+        for hidden_layer in [false, true] {
+            let mut map: Map =
+                serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+            let layer = &mut map.layers[1];
+            layer
+                .objects
+                .iter_mut()
+                .find(|object| object.name == "finish")
+                .unwrap()
+                .name = "Finish".into();
+            let tree = layer
+                .objects
+                .iter_mut()
+                .find(|object| object.name == "tree")
+                .unwrap();
+            tree.name = "finish".into();
+            let tree_id = tree.id;
+            let hidden = layer
+                .objects
+                .iter_mut()
+                .find(|object| object.name == "ice")
+                .unwrap();
+            hidden.name = "finish".into();
+            hidden.visible = false;
+            layer.visible = !hidden_layer;
+            let mut app = spawn_test_level(map);
+            let mut finishes = app.world_mut().query_filtered::<&Name, With<Finish>>();
+            let names: Vec<_> = finishes.iter(app.world()).map(Name::as_str).collect();
+            if hidden_layer {
+                assert!(names.is_empty());
+            } else {
+                assert_eq!(names, vec![format!("finish ({tree_id})")]);
+            }
+        }
+    }
+
+    #[test]
+    fn exported_finish_mask_completes_level_after_player_movement() {
+        use crate::{
+            collision::{CollisionPlugin, PlayerCollisions},
+            level_outcome::{LevelOutcomePlugin, LevelStatus},
+        };
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let player_gid = map.tilesets.last().unwrap().firstgid;
+        map.layers[1]
+            .objects
+            .retain(|object| object.name == "finish" || object.gid >= player_gid);
+        map.layers[1]
+            .objects
+            .iter_mut()
+            .find(|object| object.gid >= player_gid)
+            .unwrap()
+            .gid = player_gid + 7;
+        map.validate().unwrap();
+        let (level, images) = test_level(map);
+        let finish_object = level.map.layers[1]
+            .objects
+            .iter()
+            .find(|object| object.name == "finish")
+            .unwrap();
+        let (finish_index, finish_frame) = level.map.tileset_for(finish_object.gid).unwrap();
+        let finish_pixel = mask_pixel_center(&level, &images, finish_index, finish_frame);
+        let player_pixel = mask_pixel_center(&level, &images, level.map.tilesets.len() - 1, 7);
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins((
+                crate::player::PlayerPlugin,
+                CollisionPlugin,
+                LevelOutcomePlugin,
+            ));
+        let mut layouts = Assets::default();
+        spawn_objects(
+            &mut app.world_mut().commands(),
+            &level,
+            &mut layouts,
+            &images,
+        )
+        .unwrap();
+        app.world_mut().flush();
+        let player = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        let finish = app
+            .world_mut()
+            .query_filtered::<Entity, With<Finish>>()
+            .single(app.world())
+            .unwrap();
+        let finish_center = app
+            .world()
+            .get::<Transform>(finish)
+            .unwrap()
+            .translation
+            .truncate();
+        app.world_mut()
+            .get_mut::<Transform>(player)
+            .unwrap()
+            .translation = (finish_center + finish_pixel - player_pixel - Vec2::X).extend(0.0);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(
+            *app.world().resource::<LevelStatus>(),
+            LevelStatus::Succeeded
+        );
+        assert!(
+            app.world()
+                .resource::<PlayerCollisions>()
+                .0
+                .contains(&(player, finish))
+        );
+        assert!(app.world().get_entity(finish).is_ok());
+        assert!(app.world().get_entity(player).is_ok());
+    }
+
     #[test]
     fn marks_only_spawned_objects_named_ice_independently_of_atlas() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
@@ -835,29 +983,9 @@ mod tests {
             .gid = player_gid + 7;
         map.validate().unwrap();
         let (level, images) = test_level(map);
-        let pixel_center = |index: usize, frame: usize| {
-            let mask = images.get(level.masks[index].as_ref().unwrap()).unwrap();
-            let rect = level.map.tilesets[index].atlas_layout().unwrap().textures[frame];
-            let pixel = (0..rect.height())
-                .flat_map(|y| (0..rect.width()).map(move |x| UVec2::new(x, y)))
-                .find(|pixel| {
-                    let color = mask
-                        .get_color_at(rect.min.x + pixel.x, rect.min.y + pixel.y)
-                        .unwrap()
-                        .to_srgba();
-                    color.red == 0.0
-                        && color.green == 0.0
-                        && color.blue == 0.0
-                        && color.alpha == 1.0
-                })
-                .unwrap();
-            Vec2::new(
-                pixel.x as f32 + 0.5 - rect.width() as f32 / 2.0,
-                rect.height() as f32 / 2.0 - pixel.y as f32 - 0.5,
-            )
-        };
-        let player_start =
-            pixel_center(4, frame) - pixel_center(level.map.tilesets.len() - 1, 7) - Vec2::X;
+        let player_start = mask_pixel_center(&level, &images, 4, frame)
+            - mask_pixel_center(&level, &images, level.map.tilesets.len() - 1, 7)
+            - Vec2::X;
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<ButtonInput<KeyCode>>()

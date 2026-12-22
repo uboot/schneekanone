@@ -2,7 +2,10 @@ use std::collections::HashSet;
 
 use bevy::prelude::*;
 
-use crate::collision::{DetectCollisions, PlayerCollisions};
+use crate::{
+    collision::{DetectCollisions, PlayerCollisions},
+    level_outcome::GameplayPhase,
+};
 
 pub struct BonusPlugin;
 
@@ -11,9 +14,18 @@ impl Plugin for BonusPlugin {
         app.init_resource::<Score>()
             .init_resource::<AccelerationCredits>()
             .init_resource::<Lives>()
-            .add_systems(FixedUpdate, collect_bonuses.after(DetectCollisions));
+            .add_systems(
+                FixedUpdate,
+                collect_bonuses
+                    .in_set(CollectBonuses)
+                    .in_set(GameplayPhase::Contacts)
+                    .after(DetectCollisions),
+            );
     }
 }
+
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct CollectBonuses;
 
 /// Accumulated score for the current game session.
 #[derive(Resource, Default)]

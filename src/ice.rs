@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::{
     collision::{DetectCollisions, PlayerCollisions},
+    level_outcome::GameplayPhase,
     player::Player,
 };
 
@@ -9,7 +10,12 @@ pub struct IcePlugin;
 
 impl Plugin for IcePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, update_ice_contacts.after(DetectCollisions));
+        app.add_systems(
+            FixedUpdate,
+            update_ice_contacts
+                .in_set(GameplayPhase::Contacts)
+                .after(DetectCollisions),
+        );
     }
 }
 
