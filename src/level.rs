@@ -587,13 +587,13 @@ fn spawn_objects(
                 sprite_depth(center)
             } else if layer.name == "background" {
                 -100.0
-            } else if object.name == "gras" || object.name == "ice" {
+            } else if object.name == "grass" || object.name == "ice" {
                 -10.0
             } else {
                 sprite_depth(center)
             };
             let depth_follows_position =
-                layer.name != "background" && object.name != "gras" && object.name != "ice";
+                layer.name != "background" && object.name != "grass" && object.name != "ice";
             let mut entity = commands.spawn((
                 Name::new(format!("{} ({})", object.name, object.id)),
                 sprite,
@@ -605,7 +605,7 @@ fn spawn_objects(
             if object.name == "ice" {
                 entity.insert(Ice);
             }
-            if object.name == "gras" {
+            if object.name == "grass" {
                 entity.insert(Grass);
             }
             if level.map.tilesets[tileset_index].is_bonus() {
@@ -778,19 +778,19 @@ mod tests {
             .iter_mut()
             .find(|object| object.name == "tree")
             .unwrap();
-        tree.name = "gras".into();
+        tree.name = "grass".into();
         let tree_id = tree.id;
         let hidden = layer
             .objects
             .iter_mut()
             .find(|object| object.id == 8)
             .unwrap();
-        hidden.name = "gras".into();
+        hidden.name = "grass".into();
         hidden.visible = false;
         let mut app = spawn_test_level(map);
         let mut grass = app.world_mut().query_filtered::<&Name, With<Grass>>();
         let names: Vec<_> = grass.iter(app.world()).map(Name::as_str).collect();
-        assert_eq!(names, vec![format!("gras ({tree_id})")]);
+        assert_eq!(names, vec![format!("grass ({tree_id})")]);
     }
 
     #[test]
@@ -807,7 +807,7 @@ mod tests {
     fn exported_grass_mask_halves_next_ticks_speed() {
         check_exported_terrain(
             include_str!("../assets/level_15.json"),
-            "gras",
+            "grass",
             0,
             Vec2::new(0.5, 0.0),
         );
@@ -904,7 +904,7 @@ mod tests {
         app.world_mut().run_schedule(FixedUpdate);
         let state = app.world().entity(player).get::<Player>().unwrap();
         assert_eq!(state.on_ice, terrain_name == "ice");
-        assert_eq!(state.on_grass, terrain_name == "gras");
+        assert_eq!(state.on_grass, terrain_name == "grass");
         let before = app
             .world()
             .entity(player)
@@ -1282,7 +1282,7 @@ mod tests {
         layer.offsety = 6.0;
         let player = layer.objects.last_mut().unwrap();
         player.gid = 107;
-        player.name = "gras".into();
+        player.name = "grass".into();
         player.x = 120.0;
         player.y = 140.0;
         player.width = 40.0;

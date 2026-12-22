@@ -7,7 +7,7 @@ ID_TO_KEY_MAP = {
     204: 'fence_modern_45',
     205: 'snow_groomer_up',
     206: 'tree',
-    207: 'gras',
+    207: 'grass',
     208: 'ice',
     210: 'finish',
     211: 'pylon',
@@ -219,7 +219,7 @@ SPRITES = [
     {
      "gid":22,
      "height":64,
-     "name":"gras",
+     "name":"grass",
      "width":64
     },
     {
