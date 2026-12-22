@@ -306,12 +306,12 @@
             {
               "name": "body.velocity.x",
               "type": "float",
-              "value": -10.0
+              "value": -60.0
             },
             {
               "name": "body.velocity.y",
               "type": "float",
-              "value": 10.0
+              "value": 60.0
             }
           ],
           "x": 386,

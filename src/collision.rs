@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     animation::AnimateTiles,
+    level::LevelSpriteMovement,
     player::{Player, PlayerMovement},
 };
 
@@ -19,6 +20,7 @@ impl Plugin for CollisionPlugin {
             detect_collisions
                 .in_set(DetectCollisions)
                 .after(PlayerMovement)
+                .after(LevelSpriteMovement)
                 .after(AnimateTiles),
         );
     }
@@ -555,6 +557,55 @@ mod tests {
                 .translation
                 .x,
             2.0
+        );
+    }
+
+    #[test]
+    fn moving_level_sprite_collides_and_collects_bonus_in_same_tick() {
+        use crate::{
+            bonus::{Bonus, BonusPlugin, Score},
+            level::{SpriteVelocity, move_level_sprites},
+        };
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins((CollisionPlugin, BonusPlugin))
+            .add_systems(FixedUpdate, move_level_sprites.in_set(LevelSpriteMovement));
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        let solid = Arc::new(mask(UVec2::ONE, &[UVec2::ZERO]));
+        let player = app
+            .world_mut()
+            .spawn((
+                Player::from_frame(0).unwrap(),
+                Collider(solid.clone()),
+                sprite(0, Vec2::ONE),
+                Transform::default(),
+            ))
+            .id();
+        let target = app
+            .world_mut()
+            .spawn((
+                Bonus(123),
+                Collider(solid),
+                sprite(0, Vec2::ONE),
+                Transform::from_xyz(1.5, 0.0, 0.0),
+                SpriteVelocity {
+                    world: Vec2::new(-60.0, 0.0),
+                    depth_follows_position: true,
+                },
+            ))
+            .id();
+
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(app.world().resource::<Score>().0, 123);
+        assert!(app.world().get_entity(target).is_err());
+        assert!(
+            app.world()
+                .resource::<PlayerCollisions>()
+                .0
+                .contains(&(player, target))
         );
     }
 

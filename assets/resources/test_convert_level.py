@@ -64,14 +64,15 @@ class LevelConversionTests(unittest.TestCase):
     def test_movement_preserves_negative_direction_and_fraction(self):
         sprite = {
             'spriteID': 205, 'moveX': -3, 'moveY': -2,
-            'moveDelay': 2, 'moveDelayMult': 1,
+            'moveDelay': 7, 'moveDelayMult': 1,
         }
         properties = convertMoveSprite(sprite)['properties']
-        self.assertEqual(properties[0],
-                         {'name': 'body.velocity.x', 'type': 'float', 'value': -5.0})
+        self.assertEqual(properties[0]['name'], 'body.velocity.x')
+        self.assertEqual(properties[0]['type'], 'float')
+        self.assertAlmostEqual(properties[0]['value'], -60 / 7)
         self.assertEqual(properties[1]['name'], 'body.velocity.y')
         self.assertEqual(properties[1]['type'], 'float')
-        self.assertAlmostEqual(properties[1]['value'], -10 / 3)
+        self.assertAlmostEqual(properties[1]['value'], -40 / 7)
 
     def test_stationary_and_disabled_movement(self):
         for x, y, delay, multiplier in [(0, 0, 1, 1), (2, 0, 0, 1),
@@ -93,7 +94,26 @@ class LevelConversionTests(unittest.TestCase):
             'moveDelay': 2, 'moveDelayMult': 3,
         }
         properties = convertMoveSprite(sprite)['properties']
-        self.assertEqual(properties[1]['value'], 10.0)
+        self.assertEqual(properties[1]['value'], 60.0)
+
+    def test_exported_level_velocities_use_original_movement_tick_rate(self):
+        source = Path(__file__).resolve().parent
+        for level_id, expected in ((1000, (-20.0, 20.0)),
+                                   (1001, (-60.0, -40.0)),
+                                   (1005, (-30.0, -20.0))):
+            with self.subTest(level=level_id):
+                with (source / f'{level_id:05d}').open('rb') as stream:
+                    sprite = readLevel(stream)['moveSprites'][0]
+                properties = convertMoveSprite(sprite)['properties']
+                self.assertEqual(tuple(prop['value'] for prop in properties), expected)
+                with (source.parent / f'level_{level_id - 999}.json').open(encoding='utf-8') as stream:
+                    level = json.load(stream)
+                exported = next(
+                    obj for obj in level['layers'][1]['objects']
+                    if any(prop['name'] == 'body.velocity.x'
+                           for prop in obj.get('properties', []))
+                )
+                self.assertEqual(exported['properties'], properties)
 
     def test_exports_all_levels_from_another_working_directory(self):
         source = Path(__file__).resolve().parent

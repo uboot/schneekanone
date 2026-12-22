@@ -493,12 +493,12 @@
             {
               "name": "body.velocity.x",
               "type": "float",
-              "value": -10.0
+              "value": -60.0
             },
             {
               "name": "body.velocity.y",
               "type": "float",
-              "value": -6.666666666666667
+              "value": -40.0
             }
           ],
           "x": 505,

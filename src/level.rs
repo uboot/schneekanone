@@ -26,12 +26,36 @@ use crate::{
 
 pub struct LevelPlugin;
 
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LevelSpriteMovement;
+
 impl Plugin for LevelPlugin {
     fn build(&self, app: &mut App) {
         app.init_asset::<Level>()
             .init_asset_loader::<LevelLoader>()
             .add_systems(Startup, load_level)
-            .add_systems(Update, spawn_level);
+            .add_systems(Update, spawn_level)
+            .add_systems(FixedUpdate, move_level_sprites.in_set(LevelSpriteMovement));
+    }
+}
+
+#[derive(Component)]
+pub(crate) struct SpriteVelocity {
+    pub(crate) world: Vec2,
+    pub(crate) depth_follows_position: bool,
+}
+
+pub(crate) fn move_level_sprites(
+    time: Res<Time<Fixed>>,
+    mut sprites: Query<(&SpriteVelocity, &mut Transform)>,
+) {
+    for (velocity, mut transform) in &mut sprites {
+        let displacement = velocity.world * time.delta_secs();
+        transform.translation.x += displacement.x;
+        transform.translation.y += displacement.y;
+        if velocity.depth_follows_position {
+            transform.translation.z = sprite_depth(transform.translation.truncate());
+        }
     }
 }
 
@@ -168,6 +192,32 @@ struct Object {
 }
 
 impl Object {
+    fn velocity(&self) -> Result<Option<Vec2>, String> {
+        let x = self.properties.iter().find(|p| p.name == "body.velocity.x");
+        let y = self.properties.iter().find(|p| p.name == "body.velocity.y");
+        let (x, y) = match (x, y) {
+            (None, None) => return Ok(None),
+            (Some(x), Some(y)) => (x, y),
+            _ => {
+                return Err(format!(
+                    "object {}: velocity requires both x and y",
+                    self.id
+                ));
+            }
+        };
+        let component = |property: &Property| {
+            let value = property.value.as_f64().map(|value| value as f32);
+            match value {
+                Some(value) if property.kind == "float" && value.is_finite() => Ok(value),
+                _ => Err(format!(
+                    "object {}: '{}' must be a finite float",
+                    self.id, property.name
+                )),
+            }
+        };
+        Ok(Some(Vec2::new(component(x)?, -component(y)?)))
+    }
+
     fn bonus_score(&self) -> Result<i64, String> {
         let property = self
             .properties
@@ -358,6 +408,7 @@ impl Map {
                         .validate()
                         .map_err(|error| format!("object {}: {error}", object.id))?;
                 }
+                object.velocity()?;
                 if object.gid & 0xf000_0000 != 0 {
                     return Err(format!("object {} uses unsupported tile flips", object.id));
                 }
@@ -519,6 +570,8 @@ fn spawn_objects(
             } else {
                 sprite_depth(center)
             };
+            let depth_follows_position =
+                layer.name != "background" && object.name != "gras" && object.name != "ice";
             let mut entity = commands.spawn((
                 Name::new(format!("{} ({})", object.name, object.id)),
                 sprite,
@@ -535,6 +588,11 @@ fn spawn_objects(
             }
             if let Some(player) = player {
                 entity.insert(player);
+            } else if let Some(world) = object.velocity()? {
+                entity.insert(SpriteVelocity {
+                    world,
+                    depth_follows_position,
+                });
             }
         }
     }
@@ -1238,6 +1296,138 @@ mod tests {
             map.layers[0].objects[0].properties = serde_json::from_str(properties).unwrap();
             assert!(map.validate().is_err());
         }
+    }
+
+    #[test]
+    fn validates_velocity_pairs_and_values() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let object = &mut map.layers[0].objects[0];
+        for properties in [
+            r#"[{"name":"body.velocity.x","type":"float","value":1}]"#,
+            r#"[{"name":"body.velocity.y","type":"float","value":1}]"#,
+            r#"[{"name":"body.velocity.x","type":"int","value":1},{"name":"body.velocity.y","type":"float","value":0}]"#,
+            r#"[{"name":"body.velocity.x","type":"float","value":1e100},{"name":"body.velocity.y","type":"float","value":0}]"#,
+            r#"[{"name":"body.velocity.x","type":"float","value":"1"},{"name":"body.velocity.y","type":"float","value":0}]"#,
+        ] {
+            object.properties = serde_json::from_str(properties).unwrap();
+            assert!(object.velocity().is_err(), "{properties}");
+        }
+        object.properties = serde_json::from_str(
+            r#"[{"name":"body.velocity.x","type":"float","value":-2},{"name":"body.velocity.y","type":"float","value":3}]"#,
+        )
+        .unwrap();
+        assert_eq!(object.velocity().unwrap(), Some(Vec2::new(-2.0, -3.0)));
+        map.validate().unwrap();
+        map.layers[0].objects[0].properties.pop();
+        assert!(
+            map.validate()
+                .unwrap_err()
+                .contains("velocity requires both")
+        );
+    }
+
+    #[test]
+    fn level_velocities_move_sprites_from_initial_positions_and_preserve_depth_rules() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let properties = || {
+            serde_json::from_str(
+                r#"[{"name":"body.velocity.x","type":"float","value":60},{"name":"body.velocity.y","type":"float","value":-120}]"#,
+            )
+            .unwrap()
+        };
+        map.layers[0].objects[0].properties = properties();
+        map.layers[1]
+            .objects
+            .iter_mut()
+            .find(|o| o.id == 10)
+            .unwrap()
+            .properties = properties();
+        map.layers[1]
+            .objects
+            .iter_mut()
+            .find(|o| o.id == 3)
+            .unwrap()
+            .properties = serde_json::from_str(
+            r#"[{"name":"body.velocity.x","type":"float","value":0},{"name":"body.velocity.y","type":"float","value":0}]"#,
+        )
+        .unwrap();
+        map.layers[1].objects.last_mut().unwrap().properties = properties();
+
+        let mut app = spawn_test_level(map);
+        app.add_systems(FixedUpdate, move_level_sprites.in_set(LevelSpriteMovement));
+        let mut query = app.world_mut().query::<(Entity, &Name, &Transform)>();
+        let sprites: HashMap<_, _> = query
+            .iter(app.world())
+            .map(|(entity, name, transform)| {
+                (name.as_str().to_owned(), (entity, transform.translation))
+            })
+            .collect();
+        let (groomer, groomer_start) = sprites["snow_groomer_right (11)"];
+        let (background, background_start) = sprites["background (1)"];
+        let (ice, ice_start) = sprites["ice (10)"];
+        let (stationary, stationary_start) = sprites["fence_old_135 (2)"];
+        let (zero_velocity, zero_velocity_start) = sprites["fence_old_135 (3)"];
+        let player = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        let player_start = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation;
+        assert!(app.world().entity(player).get::<SpriteVelocity>().is_none());
+        assert_eq!(
+            groomer_start.truncate(),
+            tiled_center(292.0, 169.0, 64.0, 64.0)
+        );
+
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs(1));
+        app.world_mut().run_schedule(FixedUpdate);
+        let position = |entity: Entity| {
+            app.world()
+                .entity(entity)
+                .get::<Transform>()
+                .unwrap()
+                .translation
+        };
+        let groomer_position = position(groomer);
+        assert!((groomer_position.x - (groomer_start.x - 20.0)).abs() < 0.0001);
+        assert!((groomer_position.y - (groomer_start.y - 20.0)).abs() < 0.0001);
+        assert_eq!(
+            groomer_position.z,
+            sprite_depth(groomer_position.truncate())
+        );
+        assert_eq!(
+            position(background),
+            background_start + Vec3::new(60.0, 120.0, 0.0)
+        );
+        assert_eq!(position(ice), ice_start + Vec3::new(60.0, 120.0, 0.0));
+        assert_eq!(position(stationary), stationary_start);
+        assert_eq!(position(zero_velocity), zero_velocity_start);
+        let player_position = position(player);
+        assert_eq!(
+            player_position.truncate(),
+            player_start.truncate() + Vec2::new(60.0, -40.0)
+        );
+        assert_eq!(player_position.z, sprite_depth(player_position.truncate()));
+
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs(120));
+        app.world_mut().run_schedule(FixedUpdate);
+        let position = app
+            .world()
+            .entity(groomer)
+            .get::<Transform>()
+            .unwrap()
+            .translation;
+        assert!((position.x - (groomer_position.x - 2400.0)).abs() < 0.001);
+        assert!((position.y - (groomer_position.y - 2400.0)).abs() < 0.001);
     }
 
     #[test]

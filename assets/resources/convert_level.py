@@ -5,6 +5,8 @@ from pathlib import Path
 from constant import FRAMES_PER_SECOND, KEY_TO_SPRITE_MAP, ID_TO_KEY_MAP
 from sprite_resources import read_resources
 
+MOVEMENT_TICKS_PER_SECOND = 60
+
 # Maps legacy cicn IDs to atlas-local frame IDs in the Phaser prototype.
 ANIMATION_FRAMES = {
     '00205': ('snow_groomer', {230: 0, 231: 1, 232: 2}),
@@ -147,7 +149,7 @@ def convertMoveSprite(sprite):
     delay = sprite['moveDelay']
     delayMult = sprite['moveDelayMult']
     if length and delay > 0 and delayMult > 0:
-        speed = FRAMES_PER_SECOND * min(delayMult, delay) / delay
+        speed = MOVEMENT_TICKS_PER_SECOND * min(delayMult, delay) / delay
         velocityX = sprite['moveX'] * speed / length
         velocityY = sprite['moveY'] * speed / length
     else:

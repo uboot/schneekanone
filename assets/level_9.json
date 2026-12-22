@@ -196,12 +196,12 @@
             {
               "name": "body.velocity.x",
               "type": "float",
-              "value": -5.0
+              "value": -30.0
             },
             {
               "name": "body.velocity.y",
               "type": "float",
-              "value": -3.3333333333333335
+              "value": -20.0
             }
           ],
           "x": 516,
@@ -219,12 +219,12 @@
             {
               "name": "body.velocity.x",
               "type": "float",
-              "value": -5.0
+              "value": -30.0
             },
             {
               "name": "body.velocity.y",
               "type": "float",
-              "value": -3.3333333333333335
+              "value": -20.0
             }
           ],
           "x": 369,
@@ -242,12 +242,12 @@
             {
               "name": "body.velocity.x",
               "type": "float",
-              "value": -5.0
+              "value": -30.0
             },
             {
               "name": "body.velocity.y",
               "type": "float",
-              "value": -3.3333333333333335
+              "value": -20.0
             }
           ],
           "x": 418,
