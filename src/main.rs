@@ -37,9 +37,13 @@ fn main() {
             bonus::BonusPlugin,
             score_display::ScoreDisplayPlugin,
         ))
-        .add_systems(Startup, setup_camera)
+        .add_systems(Startup, (setup_camera, set_game_speed))
         .add_systems(Update, fit_viewport)
         .run();
+}
+
+fn set_game_speed(mut time: ResMut<Time<Virtual>>) {
+    time.set_relative_speed(0.5);
 }
 
 #[derive(Component)]
