@@ -219,20 +219,30 @@ impl Object {
     }
 
     fn bonus_score(&self) -> Result<i64, String> {
-        let property = self
+        Ok(self.bonus_integer("score")?.unwrap_or(0))
+    }
+
+    fn bonus_acceleration(&self) -> Result<i64, String> {
+        Ok(self.bonus_integer("acceleration")?.unwrap_or(0))
+    }
+
+    fn bonus_integer(&self, name: &str) -> Result<Option<i64>, String> {
+        let Some(property) = self
             .properties
             .iter()
-            .find(|property| property.name == "score")
-            .ok_or_else(|| format!("object {}: bonus is missing score property", self.id))?;
+            .find(|property| property.name == name)
+        else {
+            return Ok(None);
+        };
         if property.kind != "int" {
             return Err(format!(
-                "object {}: bonus score must have type 'int'",
+                "object {}: bonus {name} must have type 'int'",
                 self.id
             ));
         }
-        property.value.as_i64().ok_or_else(|| {
+        property.value.as_i64().map(Some).ok_or_else(|| {
             format!(
-                "object {}: bonus score must be a signed 64-bit integer",
+                "object {}: bonus {name} must be a signed 64-bit integer",
                 self.id
             )
         })
@@ -423,6 +433,7 @@ impl Map {
                 };
                 if self.tilesets[tileset_index].is_bonus() {
                     object.bonus_score()?;
+                    object.bonus_acceleration()?;
                 }
                 if self.tilesets[tileset_index].is_player() {
                     if Player::from_frame(frame).is_none() {
@@ -581,7 +592,10 @@ fn spawn_objects(
                 entity.insert(Collider(mask.clone()));
             }
             if level.map.tilesets[tileset_index].is_bonus() {
-                entity.insert(Bonus(object.bonus_score()?));
+                entity.insert(Bonus {
+                    score: object.bonus_score()?,
+                    acceleration: object.bonus_acceleration()?,
+                });
             }
             if let Some(clip) = animation {
                 entity.insert(TileAnimation::new(clip.clone()));
@@ -727,10 +741,50 @@ mod tests {
             map.validate().unwrap();
         }
         for json in [
-            "[]",
             r#"[{"name":"score","type":"string","value":"100"}]"#,
             r#"[{"name":"score","type":"int","value":9223372036854775808}]"#,
             r#"[{"name":"score","type":"int","value":10},{"name":"score","type":"int","value":20}]"#,
+        ] {
+            map.layers[1].objects[bonus].properties = serde_json::from_str(json).unwrap();
+            let error = map.validate().unwrap_err();
+            assert!(error.contains("object 12"), "{error}");
+        }
+    }
+
+    #[test]
+    fn validates_optional_bonus_acceleration_as_signed_integer() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+        let bonus = map.layers[1]
+            .objects
+            .iter()
+            .position(|object| object.id == 12)
+            .unwrap();
+        for value in [i64::MIN, -5, 0, 100, i64::MAX] {
+            let property = map.layers[1].objects[bonus]
+                .properties
+                .iter_mut()
+                .find(|property| property.name == "acceleration")
+                .unwrap();
+            property.value = Value::from(value);
+            assert_eq!(
+                map.layers[1].objects[bonus].bonus_acceleration().unwrap(),
+                value
+            );
+            map.validate().unwrap();
+        }
+        map.layers[1].objects[bonus]
+            .properties
+            .retain(|property| property.name != "acceleration");
+        assert_eq!(
+            map.layers[1].objects[bonus].bonus_acceleration().unwrap(),
+            0
+        );
+        map.validate().unwrap();
+
+        for json in [
+            r#"[{"name":"score","type":"int","value":100},{"name":"acceleration","type":"float","value":1}]"#,
+            r#"[{"name":"score","type":"int","value":100},{"name":"acceleration","type":"int","value":9223372036854775808}]"#,
+            r#"[{"name":"score","type":"int","value":100},{"name":"acceleration","type":"int","value":1},{"name":"acceleration","type":"int","value":2}]"#,
         ] {
             map.layers[1].objects[bonus].properties = serde_json::from_str(json).unwrap();
             let error = map.validate().unwrap_err();
@@ -755,6 +809,19 @@ mod tests {
             .find(|property| property.name == "score")
             .unwrap()
             .value = Value::from(-9);
+        second
+            .properties
+            .iter_mut()
+            .find(|property| property.name == "acceleration")
+            .unwrap()
+            .value = Value::from(20);
+        map.layers[1]
+            .objects
+            .iter_mut()
+            .find(|object| object.id == 12)
+            .unwrap()
+            .properties
+            .retain(|property| property.name != "acceleration");
         map.layers[1].objects.push(second);
         map.layers[0].objects[0].name = "chocolate".into();
         map.validate().unwrap();
@@ -764,6 +831,9 @@ mod tests {
             .init_resource::<crate::collision::PlayerCollisions>()
             .add_plugins(crate::bonus::BonusPlugin);
         app.world_mut().resource_mut::<crate::bonus::Score>().0 = 42;
+        app.world_mut()
+            .resource_mut::<crate::bonus::AccelerationCredits>()
+            .0 = 11;
         let mut layouts = Assets::<TextureAtlasLayout>::default();
         spawn_objects(
             &mut app.world_mut().commands(),
@@ -780,11 +850,17 @@ mod tests {
                 if name.as_str() == "chocolate (1)" {
                     assert!(bonus.is_none());
                 }
-                bonus.map(|bonus| bonus.0)
+                bonus.map(|bonus| (bonus.score, bonus.acceleration))
             })
             .collect();
-        assert_eq!(scores, vec![100, -9]);
+        assert_eq!(scores, vec![(100, 0), (-9, 20)]);
         assert_eq!(app.world().resource::<crate::bonus::Score>().0, 42);
+        assert_eq!(
+            app.world()
+                .resource::<crate::bonus::AccelerationCredits>()
+                .0,
+            11
+        );
         spawn_objects(
             &mut app.world_mut().commands(),
             &level,
@@ -794,26 +870,33 @@ mod tests {
         .unwrap();
         app.world_mut().flush();
         assert_eq!(app.world().resource::<crate::bonus::Score>().0, 42);
+        assert_eq!(
+            app.world()
+                .resource::<crate::bonus::AccelerationCredits>()
+                .0,
+            11
+        );
     }
 
     #[test]
     fn collects_exported_bonus_with_its_real_mask_and_score() {
         use crate::{
-            bonus::{BonusPlugin, Score},
+            bonus::{AccelerationCredits, BonusPlugin, Score},
             collision::CollisionPlugin,
+            score_display::ScoreDisplayPlugin,
         };
 
-        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
-        let player_gid = map.tilesets.last().unwrap().firstgid + 7;
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_7.json")).unwrap();
+        let player_firstgid = map.tilesets.last().unwrap().firstgid;
+        let player_gid = player_firstgid + 7;
         let layer = &mut map.layers[1];
-        let player_id = layer.objects.last().unwrap().id;
-        layer
-            .objects
-            .retain(|object| object.id == 12 || object.id == player_id);
+        layer.objects.retain(|object| {
+            object.id == 25 || (player_firstgid..player_firstgid + 10).contains(&object.gid)
+        });
         layer
             .objects
             .iter_mut()
-            .find(|object| object.id == player_id)
+            .find(|object| (player_firstgid..player_firstgid + 10).contains(&object.gid))
             .unwrap()
             .gid = player_gid;
         map.validate().unwrap();
@@ -845,11 +928,17 @@ mod tests {
             panic!("expected an opaque mask pixel");
         };
         let player_local = find_pixel(level.map.tilesets.len() - 1, 7);
-        let bonus_local = find_pixel(1, 3);
+        let bonus_local = find_pixel(1, 1);
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<ButtonInput<KeyCode>>()
-            .add_plugins((crate::player::PlayerPlugin, CollisionPlugin, BonusPlugin));
+            .add_plugins((
+                crate::player::PlayerPlugin,
+                CollisionPlugin,
+                BonusPlugin,
+                ScoreDisplayPlugin,
+            ));
+        app.update();
         let mut layouts = Assets::default();
         spawn_objects(
             &mut app.world_mut().commands(),
@@ -884,10 +973,20 @@ mod tests {
             .advance_by(Duration::from_secs_f64(1.0 / 60.0));
 
         app.world_mut().run_schedule(FixedUpdate);
-        assert_eq!(app.world().resource::<Score>().0, 100);
+        app.world_mut().run_schedule(Update);
+        assert_eq!(app.world().resource::<Score>().0, 10);
+        assert_eq!(app.world().resource::<AccelerationCredits>().0, 10);
+        let texts: Vec<_> = app
+            .world_mut()
+            .query::<&Text2d>()
+            .iter(app.world())
+            .map(|text| text.0.clone())
+            .collect();
+        assert_eq!(texts, vec!["10", "10"]);
         assert!(app.world().get_entity(bonus).is_err());
         app.world_mut().run_schedule(FixedUpdate);
-        assert_eq!(app.world().resource::<Score>().0, 100);
+        assert_eq!(app.world().resource::<Score>().0, 10);
+        assert_eq!(app.world().resource::<AccelerationCredits>().0, 10);
     }
 
     #[test]

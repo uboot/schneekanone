@@ -1,31 +1,54 @@
 use bevy::{prelude::*, sprite::Anchor};
 
-use crate::{HEIGHT, WIDTH, bonus::Score};
+use crate::{
+    HEIGHT, WIDTH,
+    bonus::{AccelerationCredits, Score},
+};
 
 pub struct ScoreDisplayPlugin;
 
 impl Plugin for ScoreDisplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_score_display)
-            .add_systems(Update, update_score_display);
+            .add_systems(Update, (update_score_display, update_acceleration_display));
     }
 }
 
 #[derive(Component)]
 struct ScoreDisplay;
 
-fn spawn_score_display(mut commands: Commands, score: Res<Score>) {
-    commands.spawn((
-        ScoreDisplay,
-        Text2d::new(score.0.to_string()),
+#[derive(Component)]
+struct AccelerationDisplay;
+
+fn display_text(value: i64, y: f32) -> impl Bundle {
+    (
+        Text2d::new(value.to_string()),
         TextFont {
             font_size: FontSize::Px(24.0),
             ..default()
         },
         TextColor(Color::BLACK),
         Anchor::TOP_LEFT,
-        Transform::from_xyz(70.0 - WIDTH / 2.0, HEIGHT / 2.0 - 385.0, 10.0),
-    ));
+        Transform::from_xyz(70.0 - WIDTH / 2.0, HEIGHT / 2.0 - y, 10.0),
+    )
+}
+
+fn spawn_score_display(
+    mut commands: Commands,
+    score: Res<Score>,
+    credits: Res<AccelerationCredits>,
+) {
+    commands.spawn((ScoreDisplay, display_text(score.0, 385.0)));
+    commands.spawn((AccelerationDisplay, display_text(credits.0, 415.0)));
+}
+
+fn update_acceleration_display(
+    credits: Res<AccelerationCredits>,
+    mut display: Single<&mut Text2d, With<AccelerationDisplay>>,
+) {
+    if credits.is_changed() {
+        display.0 = credits.0.to_string();
+    }
 }
 
 fn update_score_display(score: Res<Score>, mut display: Single<&mut Text2d, With<ScoreDisplay>>) {
@@ -64,13 +87,34 @@ mod tests {
         assert_eq!(font.font_size, FontSize::Px(24.0));
         assert_eq!(color.0, Color::BLACK);
         let position = transform.translation;
+        let score_font = font.clone();
+        let mut acceleration_displays = app.world_mut().query_filtered::<(
+            &Text2d,
+            &Transform,
+            &Anchor,
+            &TextFont,
+            &TextColor,
+        ), With<AccelerationDisplay>>();
+        let (text, transform, anchor, font, color) =
+            acceleration_displays.single(app.world()).unwrap();
+        assert_eq!(text.0, "0");
+        assert_eq!(transform.translation, position + Vec3::new(0.0, -30.0, 0.0));
+        assert_eq!(*anchor, Anchor::TOP_LEFT);
+        assert_eq!(font.font_size, score_font.font_size);
+        assert_eq!(color.0, Color::BLACK);
 
         for value in [100, -1234, i64::MIN] {
             app.world_mut().resource_mut::<Score>().0 = value;
+            app.world_mut().resource_mut::<AccelerationCredits>().0 = value;
             app.world_mut().run_schedule(Update);
             let (text, transform, anchor, _, _) = displays.single(app.world()).unwrap();
             assert_eq!(text.0, value.to_string());
             assert_eq!(transform.translation, position);
+            assert_eq!(*anchor, Anchor::TOP_LEFT);
+            let (text, transform, anchor, _, _) =
+                acceleration_displays.single(app.world()).unwrap();
+            assert_eq!(text.0, value.to_string());
+            assert_eq!(transform.translation, position + Vec3::new(0.0, -30.0, 0.0));
             assert_eq!(*anchor, Anchor::TOP_LEFT);
         }
     }
@@ -79,15 +123,32 @@ mod tests {
     fn initial_text_uses_existing_score_and_collection_updates_it() {
         let mut app = app();
         app.world_mut().resource_mut::<Score>().0 = 5;
+        app.world_mut().resource_mut::<AccelerationCredits>().0 = 7;
         app.update();
         let mut texts = app
             .world_mut()
             .query_filtered::<&Text2d, With<ScoreDisplay>>();
         assert_eq!(texts.single(app.world()).unwrap().0, "5");
+        let mut acceleration_texts = app
+            .world_mut()
+            .query_filtered::<&Text2d, With<AccelerationDisplay>>();
+        assert_eq!(acceleration_texts.single(app.world()).unwrap().0, "7");
 
         let player = app.world_mut().spawn_empty().id();
-        let first = app.world_mut().spawn(Bonus(100)).id();
-        let second = app.world_mut().spawn(Bonus(-20)).id();
+        let first = app
+            .world_mut()
+            .spawn(Bonus {
+                score: 100,
+                acceleration: 40,
+            })
+            .id();
+        let second = app
+            .world_mut()
+            .spawn(Bonus {
+                score: -20,
+                acceleration: -10,
+            })
+            .id();
         app.world_mut().resource_mut::<PlayerCollisions>().0 =
             vec![(player, first), (player, second)];
         app.world_mut().run_schedule(FixedUpdate);
@@ -95,6 +156,8 @@ mod tests {
 
         assert_eq!(app.world().resource::<Score>().0, 85);
         assert_eq!(texts.single(app.world()).unwrap().0, "85");
+        assert_eq!(app.world().resource::<AccelerationCredits>().0, 37);
+        assert_eq!(acceleration_texts.single(app.world()).unwrap().0, "37");
         assert!(app.world().get_entity(first).is_err());
         assert!(app.world().get_entity(second).is_err());
     }
@@ -152,6 +215,24 @@ mod tests {
                 );
             let expected = viewport_position.as_vec2()
                 + Vec2::new(70.0, 385.0) * (viewport_size.y as f32 / HEIGHT);
+            assert!(
+                (pixel - expected).length() < 0.001,
+                "{window_size:?}: {pixel:?} != {expected:?}"
+            );
+            let mut credits = app
+                .world_mut()
+                .query_filtered::<&Transform, With<AccelerationDisplay>>();
+            let credit_position = credits.single(app.world()).unwrap().translation;
+            let clip = projection
+                .get_clip_from_view()
+                .project_point3(credit_position);
+            let pixel = viewport_position.as_vec2()
+                + Vec2::new(
+                    (clip.x + 1.0) * viewport_size.x as f32 / 2.0,
+                    (1.0 - clip.y) * viewport_size.y as f32 / 2.0,
+                );
+            let expected = viewport_position.as_vec2()
+                + Vec2::new(70.0, 415.0) * (viewport_size.y as f32 / HEIGHT);
             assert!(
                 (pixel - expected).length() < 0.001,
                 "{window_size:?}: {pixel:?} != {expected:?}"

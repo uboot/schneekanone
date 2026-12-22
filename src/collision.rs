@@ -475,7 +475,7 @@ mod tests {
 
     #[test]
     fn movement_collision_collects_bonus_in_the_same_tick() {
-        use crate::bonus::{Bonus, BonusPlugin, Score};
+        use crate::bonus::{AccelerationCredits, Bonus, BonusPlugin, Score};
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
@@ -502,7 +502,10 @@ mod tests {
         let target = app
             .world_mut()
             .spawn((
-                Bonus(123),
+                Bonus {
+                    score: 123,
+                    acceleration: 10,
+                },
                 Collider(solid.clone()),
                 sprite(0, Vec2::ONE),
                 Transform::from_xyz(1.5, 0.0, 0.0),
@@ -519,7 +522,10 @@ mod tests {
         let no_pixel_overlap = app
             .world_mut()
             .spawn((
-                Bonus(999),
+                Bonus {
+                    score: 999,
+                    acceleration: 0,
+                },
                 Collider(Arc::new(mask(UVec2::ONE, &[]))),
                 sprite(0, Vec2::ONE),
                 Transform::from_xyz(1.5, 0.0, 0.0),
@@ -528,6 +534,7 @@ mod tests {
 
         app.world_mut().run_schedule(FixedUpdate);
         assert_eq!(app.world().resource::<Score>().0, 123);
+        assert_eq!(app.world().resource::<AccelerationCredits>().0, 10);
         assert!(app.world().get_entity(target).is_err());
         assert!(app.world().get_entity(other).is_ok());
         assert!(app.world().get_entity(no_pixel_overlap).is_ok());
@@ -549,6 +556,7 @@ mod tests {
 
         app.world_mut().run_schedule(FixedUpdate);
         assert_eq!(app.world().resource::<Score>().0, 123);
+        assert_eq!(app.world().resource::<AccelerationCredits>().0, 10);
         assert_eq!(
             app.world()
                 .entity(player)
@@ -587,7 +595,10 @@ mod tests {
         let target = app
             .world_mut()
             .spawn((
-                Bonus(123),
+                Bonus {
+                    score: 123,
+                    acceleration: 10,
+                },
                 Collider(solid),
                 sprite(0, Vec2::ONE),
                 Transform::from_xyz(1.5, 0.0, 0.0),
