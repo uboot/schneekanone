@@ -491,12 +491,12 @@
           "height": 64,
           "properties": [
             {
-              "name": "body.velocity.x",
+              "name": "vx",
               "type": "float",
               "value": -60.0
             },
             {
-              "name": "body.velocity.y",
+              "name": "vy",
               "type": "float",
               "value": -40.0
             }

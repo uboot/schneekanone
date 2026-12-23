@@ -304,12 +304,12 @@
           "height": 64,
           "properties": [
             {
-              "name": "body.velocity.x",
+              "name": "vx",
               "type": "float",
               "value": -30.0
             },
             {
-              "name": "body.velocity.y",
+              "name": "vy",
               "type": "float",
               "value": -20.0
             }
@@ -327,12 +327,12 @@
           "height": 64,
           "properties": [
             {
-              "name": "body.velocity.x",
+              "name": "vx",
               "type": "float",
               "value": -30.0
             },
             {
-              "name": "body.velocity.y",
+              "name": "vy",
               "type": "float",
               "value": -20.0
             }
@@ -350,12 +350,12 @@
           "height": 64,
           "properties": [
             {
-              "name": "body.velocity.x",
+              "name": "vx",
               "type": "float",
               "value": -30.0
             },
             {
-              "name": "body.velocity.y",
+              "name": "vy",
               "type": "float",
               "value": -20.0
             }

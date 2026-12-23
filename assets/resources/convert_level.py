@@ -155,22 +155,21 @@ def convertMoveSprite(sprite):
     else:
         velocityX = velocityY = 0.0
     newSprite['properties'] = [
-        {'name': 'body.velocity.x', 'type': 'float', 'value': velocityX},
-        {'name': 'body.velocity.y', 'type': 'float', 'value': velocityY},
+        {'name': 'vx', 'type': 'float', 'value': velocityX},
+        {'name': 'vy', 'type': 'float', 'value': velocityY},
     ]
     return newSprite
 
 def convertBonusSprite(sprite):
-    def convert_key(key):
-        if key == 'xLScore':
-            return 'acceleration'
-        else:
-            return key
-        
     newSprite = convertFixedSprite(sprite)
     newSprite['properties'] = [
-        {'name': convert_key(key), 'type': 'int', 'value': sprite[key]}
-        for key in ('lives', 'score', 'xLScore')
+        {'name': name, 'type': 'int', 'value': sprite[key]}
+        for key, name in (
+            ('lives', 'life'),
+            ('score', 'score'),
+            ('xLScore', 'xlrt'),
+        )
+        if sprite[key] != 0
     ]
     return newSprite
 

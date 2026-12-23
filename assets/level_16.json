@@ -106,17 +106,12 @@
           "height": 32,
           "properties": [
             {
-              "name": "lives",
-              "type": "int",
-              "value": 0
-            },
-            {
               "name": "score",
               "type": "int",
               "value": 50
             },
             {
-              "name": "acceleration",
+              "name": "xlrt",
               "type": "int",
               "value": 100
             }

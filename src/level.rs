@@ -196,14 +196,14 @@ struct Object {
 
 impl Object {
     fn velocity(&self) -> Result<Option<Vec2>, String> {
-        let x = self.properties.iter().find(|p| p.name == "body.velocity.x");
-        let y = self.properties.iter().find(|p| p.name == "body.velocity.y");
+        let x = self.properties.iter().find(|p| p.name == "vx");
+        let y = self.properties.iter().find(|p| p.name == "vy");
         let (x, y) = match (x, y) {
             (None, None) => return Ok(None),
             (Some(x), Some(y)) => (x, y),
             _ => {
                 return Err(format!(
-                    "object {}: velocity requires both x and y",
+                    "object {}: velocity requires both vx and vy",
                     self.id
                 ));
             }
@@ -225,12 +225,12 @@ impl Object {
         Ok(self.bonus_integer("score")?.unwrap_or(0))
     }
 
-    fn bonus_acceleration(&self) -> Result<i64, String> {
-        Ok(self.bonus_integer("acceleration")?.unwrap_or(0))
+    fn bonus_xlrt(&self) -> Result<i64, String> {
+        Ok(self.bonus_integer("xlrt")?.unwrap_or(0))
     }
 
-    fn bonus_lives(&self) -> Result<i64, String> {
-        Ok(self.bonus_integer("lives")?.unwrap_or(0))
+    fn bonus_life(&self) -> Result<i64, String> {
+        Ok(self.bonus_integer("life")?.unwrap_or(0))
     }
 
     fn bonus_integer(&self, name: &str) -> Result<Option<i64>, String> {
@@ -465,8 +465,8 @@ impl Map {
                 let kind = ObjectKind::from_gid(object.gid);
                 if kind == Some(ObjectKind::Bonus) {
                     object.bonus_score()?;
-                    object.bonus_acceleration()?;
-                    object.bonus_lives()?;
+                    object.bonus_xlrt()?;
+                    object.bonus_life()?;
                 }
                 if kind == Some(ObjectKind::Player) {
                     if Player::from_frame(frame).is_none() {
@@ -638,8 +638,8 @@ fn spawn_objects(
                 Some(ObjectKind::Bonus) => {
                     entity.insert(Bonus {
                         score: object.bonus_score()?,
-                        acceleration: object.bonus_acceleration()?,
-                        lives: object.bonus_lives()?,
+                        acceleration: object.bonus_xlrt()?,
+                        lives: object.bonus_life()?,
                     });
                 }
                 Some(ObjectKind::Player) | None => {}
@@ -1119,39 +1119,44 @@ mod tests {
     }
 
     #[test]
-    fn validates_optional_bonus_acceleration_as_signed_integer() {
+    fn validates_optional_bonus_xlrt_as_signed_integer() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
         let bonus = map.layers[1]
             .objects
             .iter()
             .position(|object| object.id == 12)
             .unwrap();
+        if !map.layers[1].objects[bonus]
+            .properties
+            .iter()
+            .any(|property| property.name == "xlrt")
+        {
+            map.layers[1].objects[bonus].properties.push(Property {
+                name: "xlrt".into(),
+                kind: "int".into(),
+                value: Value::from(0),
+            });
+        }
         for value in [i64::MIN, -5, 0, 100, i64::MAX] {
             let property = map.layers[1].objects[bonus]
                 .properties
                 .iter_mut()
-                .find(|property| property.name == "acceleration")
+                .find(|property| property.name == "xlrt")
                 .unwrap();
             property.value = Value::from(value);
-            assert_eq!(
-                map.layers[1].objects[bonus].bonus_acceleration().unwrap(),
-                value
-            );
+            assert_eq!(map.layers[1].objects[bonus].bonus_xlrt().unwrap(), value);
             map.validate().unwrap();
         }
         map.layers[1].objects[bonus]
             .properties
-            .retain(|property| property.name != "acceleration");
-        assert_eq!(
-            map.layers[1].objects[bonus].bonus_acceleration().unwrap(),
-            0
-        );
+            .retain(|property| property.name != "xlrt");
+        assert_eq!(map.layers[1].objects[bonus].bonus_xlrt().unwrap(), 0);
         map.validate().unwrap();
 
         for json in [
-            r#"[{"name":"score","type":"int","value":100},{"name":"acceleration","type":"float","value":1}]"#,
-            r#"[{"name":"score","type":"int","value":100},{"name":"acceleration","type":"int","value":9223372036854775808}]"#,
-            r#"[{"name":"score","type":"int","value":100},{"name":"acceleration","type":"int","value":1},{"name":"acceleration","type":"int","value":2}]"#,
+            r#"[{"name":"score","type":"int","value":100},{"name":"xlrt","type":"float","value":1}]"#,
+            r#"[{"name":"score","type":"int","value":100},{"name":"xlrt","type":"int","value":9223372036854775808}]"#,
+            r#"[{"name":"score","type":"int","value":100},{"name":"xlrt","type":"int","value":1},{"name":"xlrt","type":"int","value":2}]"#,
         ] {
             map.layers[1].objects[bonus].properties = serde_json::from_str(json).unwrap();
             let error = map.validate().unwrap_err();
@@ -1160,32 +1165,43 @@ mod tests {
     }
 
     #[test]
-    fn validates_optional_bonus_lives_as_signed_integer() {
+    fn validates_optional_bonus_life_as_signed_integer() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
         let bonus = map.layers[1]
             .objects
             .iter()
             .position(|object| object.id == 12)
             .unwrap();
+        if !map.layers[1].objects[bonus]
+            .properties
+            .iter()
+            .any(|property| property.name == "life")
+        {
+            map.layers[1].objects[bonus].properties.push(Property {
+                name: "life".into(),
+                kind: "int".into(),
+                value: Value::from(0),
+            });
+        }
         for value in [i64::MIN, -5, 0, 1, i64::MAX] {
             let property = map.layers[1].objects[bonus]
                 .properties
                 .iter_mut()
-                .find(|property| property.name == "lives")
+                .find(|property| property.name == "life")
                 .unwrap();
             property.value = Value::from(value);
-            assert_eq!(map.layers[1].objects[bonus].bonus_lives().unwrap(), value);
+            assert_eq!(map.layers[1].objects[bonus].bonus_life().unwrap(), value);
             map.validate().unwrap();
         }
         map.layers[1].objects[bonus]
             .properties
-            .retain(|property| property.name != "lives");
-        assert_eq!(map.layers[1].objects[bonus].bonus_lives().unwrap(), 0);
+            .retain(|property| property.name != "life");
+        assert_eq!(map.layers[1].objects[bonus].bonus_life().unwrap(), 0);
         map.validate().unwrap();
         for json in [
-            r#"[{"name":"lives","type":"float","value":1}]"#,
-            r#"[{"name":"lives","type":"int","value":9223372036854775808}]"#,
-            r#"[{"name":"lives","type":"int","value":1},{"name":"lives","type":"int","value":2}]"#,
+            r#"[{"name":"life","type":"float","value":1}]"#,
+            r#"[{"name":"life","type":"int","value":9223372036854775808}]"#,
+            r#"[{"name":"life","type":"int","value":1},{"name":"life","type":"int","value":2}]"#,
         ] {
             map.layers[1].objects[bonus].properties = serde_json::from_str(json).unwrap();
             let error = map.validate().unwrap_err();
@@ -1210,25 +1226,28 @@ mod tests {
             .find(|property| property.name == "score")
             .unwrap()
             .value = Value::from(-9);
-        second
-            .properties
-            .iter_mut()
-            .find(|property| property.name == "acceleration")
-            .unwrap()
-            .value = Value::from(20);
-        second
-            .properties
-            .iter_mut()
-            .find(|property| property.name == "lives")
-            .unwrap()
-            .value = Value::from(3);
+        for (name, value) in [("xlrt", 20), ("life", 3)] {
+            if let Some(property) = second
+                .properties
+                .iter_mut()
+                .find(|property| property.name == name)
+            {
+                property.value = Value::from(value);
+            } else {
+                second.properties.push(Property {
+                    name: name.into(),
+                    kind: "int".into(),
+                    value: Value::from(value),
+                });
+            }
+        }
         map.layers[1]
             .objects
             .iter_mut()
             .find(|object| object.id == 12)
             .unwrap()
             .properties
-            .retain(|property| property.name != "acceleration" && property.name != "lives");
+            .retain(|property| property.name != "xlrt" && property.name != "life");
         map.layers[1].objects.push(second);
         map.layers[0].objects[0].name = "chocolate".into();
         map.validate().unwrap();
@@ -1845,17 +1864,17 @@ mod tests {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
         let object = &mut map.layers[0].objects[0];
         for properties in [
-            r#"[{"name":"body.velocity.x","type":"float","value":1}]"#,
-            r#"[{"name":"body.velocity.y","type":"float","value":1}]"#,
-            r#"[{"name":"body.velocity.x","type":"int","value":1},{"name":"body.velocity.y","type":"float","value":0}]"#,
-            r#"[{"name":"body.velocity.x","type":"float","value":1e100},{"name":"body.velocity.y","type":"float","value":0}]"#,
-            r#"[{"name":"body.velocity.x","type":"float","value":"1"},{"name":"body.velocity.y","type":"float","value":0}]"#,
+            r#"[{"name":"vx","type":"float","value":1}]"#,
+            r#"[{"name":"vy","type":"float","value":1}]"#,
+            r#"[{"name":"vx","type":"int","value":1},{"name":"vy","type":"float","value":0}]"#,
+            r#"[{"name":"vx","type":"float","value":1e100},{"name":"vy","type":"float","value":0}]"#,
+            r#"[{"name":"vx","type":"float","value":"1"},{"name":"vy","type":"float","value":0}]"#,
         ] {
             object.properties = serde_json::from_str(properties).unwrap();
             assert!(object.velocity().is_err(), "{properties}");
         }
         object.properties = serde_json::from_str(
-            r#"[{"name":"body.velocity.x","type":"float","value":-2},{"name":"body.velocity.y","type":"float","value":3}]"#,
+            r#"[{"name":"vx","type":"float","value":-2},{"name":"vy","type":"float","value":3}]"#,
         )
         .unwrap();
         assert_eq!(object.velocity().unwrap(), Some(Vec2::new(-2.0, -3.0)));
@@ -1873,7 +1892,7 @@ mod tests {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
         let properties = || {
             serde_json::from_str(
-                r#"[{"name":"body.velocity.x","type":"float","value":60},{"name":"body.velocity.y","type":"float","value":-120}]"#,
+                r#"[{"name":"vx","type":"float","value":60},{"name":"vy","type":"float","value":-120}]"#,
             )
             .unwrap()
         };
@@ -1890,7 +1909,7 @@ mod tests {
             .find(|o| o.id == 3)
             .unwrap()
             .properties = serde_json::from_str(
-            r#"[{"name":"body.velocity.x","type":"float","value":0},{"name":"body.velocity.y","type":"float","value":0}]"#,
+            r#"[{"name":"vx","type":"float","value":0},{"name":"vy","type":"float","value":0}]"#,
         )
         .unwrap();
         map.layers[1].objects.last_mut().unwrap().properties = properties();

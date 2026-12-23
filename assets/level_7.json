@@ -282,7 +282,7 @@
           "height": 32,
           "properties": [
             {
-              "name": "lives",
+              "name": "life",
               "type": "int",
               "value": 1
             },
@@ -290,11 +290,6 @@
               "name": "score",
               "type": "int",
               "value": 100
-            },
-            {
-              "name": "acceleration",
-              "type": "int",
-              "value": 0
             }
           ],
           "x": 297,
@@ -310,17 +305,12 @@
           "height": 32,
           "properties": [
             {
-              "name": "lives",
-              "type": "int",
-              "value": 0
-            },
-            {
               "name": "score",
               "type": "int",
               "value": 10
             },
             {
-              "name": "acceleration",
+              "name": "xlrt",
               "type": "int",
               "value": 10
             }

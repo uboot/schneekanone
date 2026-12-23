@@ -8,7 +8,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from convert_level import add_animations, convertLevel, convertMoveSprite, readLevel
+from convert_level import (
+    add_animations,
+    convertBonusSprite,
+    convertLevel,
+    convertMoveSprite,
+    readLevel,
+)
 from sprite_resources import read_resources
 
 
@@ -55,11 +61,20 @@ class LevelConversionTests(unittest.TestCase):
                          [(10, 52), (15, 49)])
         for obj in objects:
             self.assertEqual(obj['properties'], [
-                {'name': 'lives', 'type': 'int', 'value': 1},
+                {'name': 'life', 'type': 'int', 'value': 1},
                 {'name': 'score', 'type': 'int', 'value': 100},
-                {'name': 'acceleration', 'type': 'int', 'value': 25},
+                {'name': 'xlrt', 'type': 'int', 'value': 25},
             ])
             self.assertNotIn('propertytypes', obj)
+
+    def test_bonus_export_omits_zero_valued_properties(self):
+        sprite = {'spriteID': 234, 'lives': 0, 'score': 100, 'xLScore': 0}
+        self.assertEqual(convertBonusSprite(sprite)['properties'], [
+            {'name': 'score', 'type': 'int', 'value': 100},
+        ])
+
+        sprite = {'spriteID': 234, 'lives': 0, 'score': 0, 'xLScore': 0}
+        self.assertEqual(convertBonusSprite(sprite)['properties'], [])
 
     def test_movement_preserves_negative_direction_and_fraction(self):
         sprite = {
@@ -67,10 +82,10 @@ class LevelConversionTests(unittest.TestCase):
             'moveDelay': 7, 'moveDelayMult': 1,
         }
         properties = convertMoveSprite(sprite)['properties']
-        self.assertEqual(properties[0]['name'], 'body.velocity.x')
+        self.assertEqual(properties[0]['name'], 'vx')
         self.assertEqual(properties[0]['type'], 'float')
         self.assertAlmostEqual(properties[0]['value'], -60 / 7)
-        self.assertEqual(properties[1]['name'], 'body.velocity.y')
+        self.assertEqual(properties[1]['name'], 'vy')
         self.assertEqual(properties[1]['type'], 'float')
         self.assertAlmostEqual(properties[1]['value'], -40 / 7)
 
@@ -84,8 +99,8 @@ class LevelConversionTests(unittest.TestCase):
                 }
                 properties = convertMoveSprite(sprite)['properties']
                 self.assertEqual(properties, [
-                    {'name': 'body.velocity.x', 'type': 'float', 'value': 0.0},
-                    {'name': 'body.velocity.y', 'type': 'float', 'value': 0.0},
+                    {'name': 'vx', 'type': 'float', 'value': 0.0},
+                    {'name': 'vy', 'type': 'float', 'value': 0.0},
                 ])
 
     def test_movement_does_not_exceed_one_step_per_tick(self):
@@ -110,7 +125,7 @@ class LevelConversionTests(unittest.TestCase):
                     level = json.load(stream)
                 exported = next(
                     obj for obj in level['layers'][1]['objects']
-                    if any(prop['name'] == 'body.velocity.x'
+                    if any(prop['name'] == 'vx'
                            for prop in obj.get('properties', []))
                 )
                 self.assertEqual(exported['properties'], properties)
@@ -190,7 +205,7 @@ class LevelConversionTests(unittest.TestCase):
                             self.assertIsInstance(obj['properties'], list)
                             for prop in obj['properties']:
                                 self.assertEqual(set(prop), {'name', 'type', 'value'})
-                                if prop['name'].startswith('body.velocity.'):
+                                if prop['name'] in ('vx', 'vy'):
                                     self.assertEqual(prop['type'], 'float')
                                     self.assertIsInstance(prop['value'], float)
                     bonusStart = sum(
@@ -202,11 +217,16 @@ class LevelConversionTests(unittest.TestCase):
                         for obj in objects[bonusStart:bonusStart + sprite['spriteCount']]:
                             self.assertEqual(obj['properties'], [
                                 {
-                                    'name': key if key != 'xLScore' else 'acceleration', 
+                                    'name': name,
                                     'type': 'int',
                                     'value': sprite[key]
                                 }
-                                for key in ('lives', 'score', 'xLScore')
+                                for key, name in (
+                                    ('lives', 'life'),
+                                    ('score', 'score'),
+                                    ('xLScore', 'xlrt'),
+                                )
+                                if sprite[key] != 0
                             ])
                         bonusStart += sprite['spriteCount']
 

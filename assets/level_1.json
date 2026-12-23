@@ -139,12 +139,12 @@
           "height": 64,
           "properties": [
             {
-              "name": "body.velocity.x",
+              "name": "vx",
               "type": "float",
               "value": -20.0
             },
             {
-              "name": "body.velocity.y",
+              "name": "vy",
               "type": "float",
               "value": 20.0
             }
@@ -162,19 +162,9 @@
           "height": 32,
           "properties": [
             {
-              "name": "lives",
-              "type": "int",
-              "value": 0
-            },
-            {
               "name": "score",
               "type": "int",
               "value": 100
-            },
-            {
-              "name": "acceleration",
-              "type": "int",
-              "value": 0
             }
           ],
           "x": 334,
