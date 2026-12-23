@@ -307,6 +307,29 @@ struct Tile {
     animation: Option<Vec<AnimationFrame>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ObjectKind {
+    Bonus,
+    Finish,
+    Grass,
+    Ice,
+    Player,
+}
+
+impl ObjectKind {
+    fn from_gid(gid: u32) -> Option<Self> {
+        // These GIDs are fixed across all exported level files.
+        match gid {
+            2..=5 => Some(Self::Bonus),
+            21 => Some(Self::Finish),
+            22 => Some(Self::Grass),
+            23 => Some(Self::Ice),
+            42..=51 => Some(Self::Player),
+            _ => None,
+        }
+    }
+}
+
 impl Tileset {
     fn validate_animations(&self) -> Result<(), String> {
         let mut ids = HashSet::new();
@@ -315,7 +338,12 @@ impl Tileset {
                 return Err(format!("invalid or duplicate tile ID {}", tile.id));
             }
             if let Some(frames) = &tile.animation {
-                if self.is_single_image() || self.is_player() {
+                let player_frame = self
+                    .firstgid
+                    .checked_add(tile.id)
+                    .and_then(ObjectKind::from_gid)
+                    == Some(ObjectKind::Player);
+                if self.is_single_image() || player_frame {
                     return Err(format!("tile {} uses an unsupported animation", tile.id));
                 }
                 AnimationClip::new(frames).map_err(|error| format!("tile {}: {error}", tile.id))?;
@@ -330,14 +358,6 @@ impl Tileset {
             }
         }
         Ok(())
-    }
-
-    fn is_player(&self) -> bool {
-        self.image == "player.png"
-    }
-
-    fn is_bonus(&self) -> bool {
-        self.image == "bonus_sprites.png"
     }
 
     fn is_single_image(&self) -> bool {
@@ -436,18 +456,19 @@ impl Map {
                 if object.rotation != 0.0 || object.width <= 0.0 || object.height <= 0.0 {
                     return Err(format!("object {} has unsupported geometry", object.id));
                 }
-                let Some((tileset_index, frame)) = self.tileset_for(object.gid) else {
+                let Some((_, frame)) = self.tileset_for(object.gid) else {
                     return Err(format!(
                         "object {} has unknown GID {}",
                         object.id, object.gid
                     ));
                 };
-                if self.tilesets[tileset_index].is_bonus() {
+                let kind = ObjectKind::from_gid(object.gid);
+                if kind == Some(ObjectKind::Bonus) {
                     object.bonus_score()?;
                     object.bonus_acceleration()?;
                     object.bonus_lives()?;
                 }
-                if self.tilesets[tileset_index].is_player() {
+                if kind == Some(ObjectKind::Player) {
                     if Player::from_frame(frame).is_none() {
                         return Err(format!(
                             "object {} has unsupported player frame {frame}",
@@ -552,7 +573,8 @@ fn spawn_objects(
             let Some((tileset_index, tile)) = level.map.tileset_for(object.gid) else {
                 return Err(format!("validated object {} has an unknown GID", object.id));
             };
-            let is_player = level.map.tilesets[tileset_index].is_player();
+            let kind = ObjectKind::from_gid(object.gid);
+            let is_player = kind == Some(ObjectKind::Player);
             if !is_player && (!layer.visible || !object.visible) {
                 continue;
             }
@@ -588,13 +610,13 @@ fn spawn_objects(
                 sprite_depth(center)
             } else if layer.name == "background" {
                 -100.0
-            } else if object.name == "grass" || object.name == "ice" {
+            } else if matches!(kind, Some(ObjectKind::Grass | ObjectKind::Ice)) {
                 -10.0
             } else {
                 sprite_depth(center)
             };
-            let depth_follows_position =
-                layer.name != "background" && object.name != "grass" && object.name != "ice";
+            let depth_follows_position = layer.name != "background"
+                && !matches!(kind, Some(ObjectKind::Grass | ObjectKind::Ice));
             let mut entity = commands.spawn((
                 Name::new(format!("{} ({})", object.name, object.id)),
                 sprite,
@@ -603,21 +625,24 @@ fn spawn_objects(
             if let Some(mask) = &masks[tileset_index] {
                 entity.insert(Collider(mask.clone()));
             }
-            if object.name == "ice" {
-                entity.insert(Ice);
-            }
-            if object.name == "grass" {
-                entity.insert(Grass);
-            }
-            if object.name == "finish" {
-                entity.insert(Finish);
-            }
-            if level.map.tilesets[tileset_index].is_bonus() {
-                entity.insert(Bonus {
-                    score: object.bonus_score()?,
-                    acceleration: object.bonus_acceleration()?,
-                    lives: object.bonus_lives()?,
-                });
+            match kind {
+                Some(ObjectKind::Ice) => {
+                    entity.insert(Ice);
+                }
+                Some(ObjectKind::Grass) => {
+                    entity.insert(Grass);
+                }
+                Some(ObjectKind::Finish) => {
+                    entity.insert(Finish);
+                }
+                Some(ObjectKind::Bonus) => {
+                    entity.insert(Bonus {
+                        score: object.bonus_score()?,
+                        acceleration: object.bonus_acceleration()?,
+                        lives: object.bonus_lives()?,
+                    });
+                }
+                Some(ObjectKind::Player) | None => {}
             }
             if let Some(clip) = animation {
                 entity.insert(TileAnimation::new(clip.clone()));
@@ -744,6 +769,22 @@ mod tests {
         app
     }
 
+    #[test]
+    fn object_kind_is_resolved_from_stable_tiled_gids() {
+        for gid in 2..=5 {
+            assert_eq!(ObjectKind::from_gid(gid), Some(ObjectKind::Bonus));
+        }
+        assert_eq!(ObjectKind::from_gid(21), Some(ObjectKind::Finish));
+        assert_eq!(ObjectKind::from_gid(22), Some(ObjectKind::Grass));
+        assert_eq!(ObjectKind::from_gid(23), Some(ObjectKind::Ice));
+        for gid in 42..=51 {
+            assert_eq!(ObjectKind::from_gid(gid), Some(ObjectKind::Player));
+        }
+        for gid in [1, 6, 20, 24, 41, 52] {
+            assert_eq!(ObjectKind::from_gid(gid), None);
+        }
+    }
+
     fn mask_pixel_center(
         level: &Level,
         images: &Assets<Image>,
@@ -769,24 +810,24 @@ mod tests {
     }
 
     #[test]
-    fn finish_marker_uses_exact_object_name_not_atlas_and_respects_visibility() {
+    fn finish_marker_uses_gid_not_object_name_and_respects_visibility() {
         for hidden_layer in [false, true] {
             let mut map: Map =
                 serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
             let layer = &mut map.layers[1];
-            layer
+            let finish = layer
                 .objects
                 .iter_mut()
                 .find(|object| object.name == "finish")
-                .unwrap()
-                .name = "Finish".into();
+                .unwrap();
+            finish.name = "Finish".into();
+            let finish_id = finish.id;
             let tree = layer
                 .objects
                 .iter_mut()
                 .find(|object| object.name == "tree")
                 .unwrap();
             tree.name = "finish".into();
-            let tree_id = tree.id;
             let hidden = layer
                 .objects
                 .iter_mut()
@@ -801,7 +842,7 @@ mod tests {
             if hidden_layer {
                 assert!(names.is_empty());
             } else {
-                assert_eq!(names, vec![format!("finish ({tree_id})")]);
+                assert_eq!(names, vec![format!("Finish ({finish_id})")]);
             }
         }
     }
@@ -889,22 +930,22 @@ mod tests {
     }
 
     #[test]
-    fn marks_only_spawned_objects_named_ice_independently_of_atlas() {
+    fn marks_ice_by_gid_not_object_name() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
         let layer = &mut map.layers[1];
-        layer
+        let ice = layer
             .objects
             .iter_mut()
             .find(|object| object.id == 8)
-            .unwrap()
-            .name = "not_ice".into();
+            .unwrap();
+        ice.name = "not_ice".into();
+        let ice_id = ice.id;
         let object = layer
             .objects
             .iter_mut()
             .find(|object| object.name == "tree")
             .unwrap();
         object.name = "ice".into();
-        let tree_id = object.id;
         layer
             .objects
             .iter_mut()
@@ -914,31 +955,30 @@ mod tests {
         let mut app = spawn_test_level(map);
         let mut ice = app.world_mut().query_filtered::<&Name, With<Ice>>();
         let names: Vec<_> = ice.iter(app.world()).map(Name::as_str).collect();
-        assert_eq!(names, vec![format!("ice ({tree_id})")]);
+        assert_eq!(names, vec![format!("not_ice ({ice_id})")]);
     }
 
     #[test]
-    fn marks_only_visible_objects_named_gras() {
-        let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
+    fn marks_grass_by_gid_not_object_name() {
+        let mut map: Map = serde_json::from_str(include_str!("../assets/level_15.json")).unwrap();
         let layer = &mut map.layers[1];
-        let tree = layer
+        let grass = layer
             .objects
             .iter_mut()
-            .find(|object| object.name == "tree")
+            .find(|object| object.gid == 22)
             .unwrap();
-        tree.name = "grass".into();
-        let tree_id = tree.id;
-        let hidden = layer
+        grass.name = "not_grass".into();
+        let grass_id = grass.id;
+        let decoy = layer
             .objects
             .iter_mut()
-            .find(|object| object.id == 8)
+            .find(|object| object.gid != 22)
             .unwrap();
-        hidden.name = "grass".into();
-        hidden.visible = false;
+        decoy.name = "grass".into();
         let mut app = spawn_test_level(map);
         let mut grass = app.world_mut().query_filtered::<&Name, With<Grass>>();
         let names: Vec<_> = grass.iter(app.world()).map(Name::as_str).collect();
-        assert_eq!(names, vec![format!("grass ({tree_id})")]);
+        assert_eq!(names, vec![format!("not_grass ({grass_id})")]);
     }
 
     #[test]
@@ -1387,21 +1427,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_player_frames_without_a_movement_direction() {
+    fn rejects_gids_outside_the_player_frame_range() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
         map.tilesets.last_mut().unwrap().tilecount = 11;
         map.layers[1].objects.last_mut().unwrap().gid = 52;
         assert!(
             map.validate()
                 .unwrap_err()
-                .contains("unsupported player frame 10")
+                .contains("expected exactly one player object, found 0")
         );
     }
 
     #[test]
     fn spawns_player_from_resolved_gid_geometry_and_frame() {
         let mut map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
-        map.tilesets.last_mut().unwrap().firstgid = 100;
         map.layers[0].objects[0].name = "player".into();
         let layer = &mut map.layers[1];
         layer.x = 3.0;
@@ -1409,7 +1448,7 @@ mod tests {
         layer.offsetx = 5.0;
         layer.offsety = 6.0;
         let player = layer.objects.last_mut().unwrap();
-        player.gid = 107;
+        player.gid = 49;
         player.name = "grass".into();
         player.x = 120.0;
         player.y = 140.0;
