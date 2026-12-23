@@ -13,7 +13,7 @@ impl Plugin for GrassPlugin {
         app.add_systems(
             FixedUpdate,
             update_grass_contacts
-                .in_set(GameplayPhase::Contacts)
+                .in_set(GameplayPhase::RespondContacts)
                 .after(DetectCollisions),
         );
     }

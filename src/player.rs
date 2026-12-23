@@ -55,11 +55,16 @@ impl Default for Player {
 pub(crate) enum PlayerFailure {
     LeftSlope,
     PassedEnd,
+    Collision,
 }
 
 impl Player {
     pub(crate) fn failure(&self) -> Option<PlayerFailure> {
         self.failure
+    }
+
+    pub(crate) fn fail(&mut self, reason: PlayerFailure) {
+        self.failure.get_or_insert(reason);
     }
 
     pub(crate) fn from_frame(frame: usize) -> Option<Self> {
@@ -141,9 +146,9 @@ fn move_player(
         }
         let center = transform.translation.truncate();
         if outside_slope(center) {
-            player.failure = Some(PlayerFailure::LeftSlope);
+            player.fail(PlayerFailure::LeftSlope);
         } else if past_end_of_slope(center) {
-            player.failure = Some(PlayerFailure::PassedEnd);
+            player.fail(PlayerFailure::PassedEnd);
         }
     }
 }

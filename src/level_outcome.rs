@@ -2,8 +2,10 @@ use bevy::prelude::*;
 
 use crate::{
     animation::AnimateTiles,
-    bonus::CollectBonuses,
-    collision::{DetectCollisions, PlayerCollisions},
+    bonus::{Bonus, CollectBonuses},
+    collision::{Collider, DetectCollisions, PlayerCollisions},
+    grass::Grass,
+    ice::Ice,
     level::LevelSpriteMovement,
     player::{Player, PlayerFailure, PlayerMovement},
 };
@@ -18,7 +20,9 @@ impl Plugin for LevelOutcomePlugin {
                 (
                     GameplayPhase::Movement.run_if(in_progress),
                     GameplayPhase::CheckFailure.run_if(in_progress),
-                    GameplayPhase::Contacts.run_if(in_progress),
+                    GameplayPhase::DetectContacts.run_if(in_progress),
+                    GameplayPhase::CheckFatalContacts.run_if(in_progress),
+                    GameplayPhase::RespondContacts.run_if(in_progress),
                     GameplayPhase::CheckFinish.run_if(in_progress),
                 )
                     .chain(),
@@ -29,12 +33,13 @@ impl Plugin for LevelOutcomePlugin {
             )
             .configure_sets(
                 FixedUpdate,
-                DetectCollisions.in_set(GameplayPhase::Contacts),
+                DetectCollisions.in_set(GameplayPhase::DetectContacts),
             )
             .add_systems(
                 FixedUpdate,
                 (
                     check_failure.in_set(GameplayPhase::CheckFailure),
+                    check_fatal_contacts.in_set(GameplayPhase::CheckFatalContacts),
                     check_finish
                         .in_set(GameplayPhase::CheckFinish)
                         .after(CollectBonuses),
@@ -68,6 +73,9 @@ impl LevelStatus {
             Self::Failed(PlayerFailure::PassedEnd) => {
                 info!("Level unsuccessful: player passed the end of the slope");
             }
+            Self::Failed(PlayerFailure::Collision) => {
+                info!("Level unsuccessful: player collided with an obstacle");
+            }
             Self::InProgress => unreachable!("conclusion requires a terminal outcome"),
         }
         *self = outcome;
@@ -78,7 +86,9 @@ impl LevelStatus {
 pub(crate) enum GameplayPhase {
     Movement,
     CheckFailure,
-    Contacts,
+    DetectContacts,
+    CheckFatalContacts,
+    RespondContacts,
     CheckFinish,
 }
 
@@ -89,6 +99,35 @@ fn in_progress(status: Res<LevelStatus>) -> bool {
 fn check_failure(players: Query<&Player>, mut status: ResMut<LevelStatus>) {
     if let Some(reason) = players.iter().find_map(Player::failure) {
         status.conclude(LevelStatus::Failed(reason));
+    }
+}
+
+fn check_fatal_contacts(
+    collisions: Res<PlayerCollisions>,
+    obstacles: Query<
+        (),
+        (
+            With<Collider>,
+            Without<Player>,
+            Without<Ice>,
+            Without<Grass>,
+            Without<Bonus>,
+            Without<Finish>,
+        ),
+    >,
+    mut players: Query<&mut Player>,
+    mut status: ResMut<LevelStatus>,
+) {
+    for &(source, target) in &collisions.0 {
+        if !obstacles.contains(target) {
+            continue;
+        }
+        let Ok(mut player) = players.get_mut(source) else {
+            continue;
+        };
+        player.fail(PlayerFailure::Collision);
+        status.conclude(LevelStatus::Failed(PlayerFailure::Collision));
+        return;
     }
 }
 
@@ -217,10 +256,10 @@ mod tests {
             .id()
     }
 
-    fn assert_frozen(app: &mut App, player: Entity, moving: Entity, finish: Entity) {
+    fn assert_frozen(app: &mut App, player: Entity, moving: Entity, target: Entity) {
         let position = app.world().get::<Transform>(player).unwrap().translation;
         let moving_position = app.world().get::<Transform>(moving).unwrap().translation;
-        let finish_position = app.world().get::<Transform>(finish).unwrap().translation;
+        let target_position = app.world().get::<Transform>(target).unwrap().translation;
         let frame = app
             .world()
             .get::<Sprite>(player)
@@ -272,8 +311,8 @@ mod tests {
                 moving_position
             );
             assert_eq!(
-                app.world().get::<Transform>(finish).unwrap().translation,
-                finish_position
+                app.world().get::<Transform>(target).unwrap().translation,
+                target_position
             );
             assert_eq!(
                 app.world().get::<Sprite>(player).unwrap().texture_atlas,
@@ -299,7 +338,7 @@ mod tests {
             assert_eq!(app.world().resource::<AccelerationCredits>().0, credits);
             assert_eq!(app.world().resource::<Lives>().0, lives);
             assert!(app.world().get_entity(late_bonus).is_ok());
-            assert!(app.world().get_entity(finish).is_ok());
+            assert!(app.world().get_entity(target).is_ok());
         }
         // HUD updates must remain independent of frozen fixed gameplay.
         app.world_mut().resource_mut::<Score>().0 = 123;
@@ -429,21 +468,248 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_sprite_bounds_without_solid_pixel_contact_do_not_finish() {
-        let mut app = app();
-        player(&mut app, Vec2::ZERO, 7);
-        app.world_mut().spawn((
-            Finish,
-            collider(true),
-            sprite(0),
-            Transform::from_xyz(1.0, 0.0, 0.0),
-        ));
+    fn finish_and_death_require_solid_pixel_contact_not_just_overlapping_bounds() {
+        for is_finish in [false, true] {
+            let mut app = app();
+            let player = player(&mut app, Vec2::ZERO, 7);
+            let moving = moving_animation(&mut app);
+            let target = app
+                .world_mut()
+                .spawn((
+                    collider(true),
+                    sprite(0),
+                    Transform::from_xyz(1.0, 0.0, 0.0),
+                ))
+                .id();
+            if is_finish {
+                app.world_mut().entity_mut(target).insert(Finish);
+            }
+            app.world_mut().run_schedule(FixedUpdate);
+            assert!(app.world().resource::<PlayerCollisions>().0.is_empty());
+            assert_eq!(
+                *app.world().resource::<LevelStatus>(),
+                LevelStatus::InProgress
+            );
+            assert_eq!(app.world().get::<Player>(player).unwrap().failure(), None);
+
+            app.world_mut().run_schedule(FixedUpdate);
+            assert!(
+                app.world()
+                    .resource::<PlayerCollisions>()
+                    .0
+                    .contains(&(player, target))
+            );
+            let expected = if is_finish {
+                LevelStatus::Succeeded
+            } else {
+                LevelStatus::Failed(PlayerFailure::Collision)
+            };
+            assert_eq!(*app.world().resource::<LevelStatus>(), expected);
+            if !is_finish {
+                assert_eq!(
+                    app.world().get::<Player>(player).unwrap().failure(),
+                    Some(PlayerFailure::Collision),
+                );
+            }
+            assert_frozen(&mut app, player, moving, target);
+        }
+    }
+
+    #[test]
+    fn each_exempt_component_keeps_its_existing_contact_behavior() {
+        for category in ["ice", "grass", "bonus", "finish"] {
+            let mut app = app();
+            let player = player(&mut app, Vec2::ZERO, 7);
+            let target = app
+                .world_mut()
+                .spawn((
+                    collider(false),
+                    sprite(0),
+                    Transform::from_xyz(1.0, 0.0, 0.0),
+                ))
+                .id();
+            match category {
+                "ice" => {
+                    app.world_mut().entity_mut(target).insert(Ice);
+                }
+                "grass" => {
+                    app.world_mut().entity_mut(target).insert(Grass);
+                }
+                "bonus" => {
+                    app.world_mut().entity_mut(target).insert(Bonus {
+                        score: 50,
+                        acceleration: 2,
+                        lives: 1,
+                    });
+                }
+                "finish" => {
+                    app.world_mut().entity_mut(target).insert(Finish);
+                }
+                _ => unreachable!(),
+            }
+            app.world_mut().run_schedule(FixedUpdate);
+            let player = app.world().get::<Player>(player).unwrap();
+            assert_eq!(player.failure(), None);
+            assert_eq!(player.on_ice, category == "ice");
+            assert_eq!(player.on_grass, category == "grass");
+            assert_eq!(
+                *app.world().resource::<LevelStatus>(),
+                if category == "finish" {
+                    LevelStatus::Succeeded
+                } else {
+                    LevelStatus::InProgress
+                },
+            );
+            if category == "bonus" {
+                assert_eq!(app.world().resource::<Score>().0, 50);
+                assert_eq!(app.world().resource::<AccelerationCredits>().0, 2);
+                assert_eq!(app.world().resource::<Lives>().0, 4);
+                assert!(app.world().get_entity(target).is_err());
+            } else {
+                assert!(app.world().get_entity(target).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn moving_obstacle_death_overrides_finish_bonuses_and_terrain_in_any_contact_order() {
+        for obstacle_first in [false, true] {
+            let mut app = app();
+            let player = player(&mut app, Vec2::ZERO, 7);
+            let moving = moving_animation(&mut app);
+            let obstacle = app
+                .world_mut()
+                .spawn((
+                    collider(false),
+                    sprite(0),
+                    Transform::default(),
+                    SpriteVelocity {
+                        world: Vec2::new(60.0, 0.0),
+                        depth_follows_position: true,
+                    },
+                ))
+                .id();
+            let finish = app
+                .world_mut()
+                .spawn((
+                    Finish,
+                    collider(false),
+                    sprite(0),
+                    Transform::from_xyz(1.0, 0.0, 0.0),
+                ))
+                .id();
+            let bonus = app
+                .world_mut()
+                .spawn((
+                    Bonus {
+                        score: 50,
+                        acceleration: 2,
+                        lives: 1,
+                    },
+                    collider(false),
+                    sprite(0),
+                    Transform::from_xyz(1.0, 0.0, 0.0),
+                ))
+                .id();
+            app.world_mut().spawn((
+                Ice,
+                Grass,
+                collider(false),
+                sprite(0),
+                Transform::from_xyz(1.0, 0.0, 0.0),
+            ));
+            app.add_systems(
+                FixedUpdate,
+                (move |mut collisions: ResMut<PlayerCollisions>| {
+                    collisions.0.sort_by_key(|&(_, target)| target != obstacle);
+                    if !obstacle_first {
+                        collisions.0.reverse();
+                    }
+                })
+                .after(DetectCollisions)
+                .in_set(GameplayPhase::DetectContacts),
+            );
+            app.world_mut().run_schedule(FixedUpdate);
+            assert_eq!(
+                *app.world().resource::<LevelStatus>(),
+                LevelStatus::Failed(PlayerFailure::Collision),
+            );
+            assert_eq!(
+                app.world().get::<Player>(player).unwrap().failure(),
+                Some(PlayerFailure::Collision)
+            );
+            assert_eq!(app.world().resource::<Score>().0, 0);
+            assert_eq!(app.world().resource::<AccelerationCredits>().0, 0);
+            assert_eq!(app.world().resource::<Lives>().0, 3);
+            assert!(app.world().get_entity(bonus).is_ok());
+            let contacts = &app.world().resource::<PlayerCollisions>().0;
+            for target in [obstacle, finish, bonus] {
+                assert!(contacts.contains(&(player, target)));
+            }
+            let obstacle_position = app.world().get::<Transform>(obstacle).unwrap().translation;
+            assert_frozen(&mut app, player, moving, finish);
+            assert_eq!(
+                app.world().get::<Transform>(obstacle).unwrap().translation,
+                obstacle_position
+            );
+            assert!(app.world().get_entity(obstacle).is_ok());
+        }
+    }
+
+    #[test]
+    fn fatal_response_ignores_invalid_pairs_and_handles_duplicate_contacts_once() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<PlayerCollisions>()
+            .add_plugins(LevelOutcomePlugin);
+        let player = app.world_mut().spawn(Player::default()).id();
+        let obstacle = app.world_mut().spawn(collider(false)).id();
+        let other = app.world_mut().spawn_empty().id();
+        let another_player = app
+            .world_mut()
+            .spawn((Player::default(), collider(false)))
+            .id();
+        let missing = app.world_mut().spawn(collider(false)).id();
+        app.world_mut().despawn(missing);
+        app.world_mut().resource_mut::<PlayerCollisions>().0 = vec![
+            (player, missing),
+            (missing, obstacle),
+            (other, obstacle),
+            (player, other),
+            (player, another_player),
+        ];
         app.world_mut().run_schedule(FixedUpdate);
-        assert!(app.world().resource::<PlayerCollisions>().0.is_empty());
         assert_eq!(
             *app.world().resource::<LevelStatus>(),
             LevelStatus::InProgress
         );
+        assert_eq!(app.world().get::<Player>(player).unwrap().failure(), None);
+        app.world_mut().resource_mut::<PlayerCollisions>().0 =
+            vec![(player, obstacle), (player, obstacle)];
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(
+            *app.world().resource::<LevelStatus>(),
+            LevelStatus::Failed(PlayerFailure::Collision)
+        );
+        assert_eq!(
+            app.world().get::<Player>(player).unwrap().failure(),
+            Some(PlayerFailure::Collision)
+        );
+        let transition = app
+            .world()
+            .get_resource_ref::<LevelStatus>()
+            .unwrap()
+            .last_changed();
+        for _ in 0..3 {
+            app.world_mut().run_schedule(FixedUpdate);
+            assert_eq!(
+                app.world()
+                    .get_resource_ref::<LevelStatus>()
+                    .unwrap()
+                    .last_changed(),
+                transition
+            );
+        }
     }
 
     #[test]

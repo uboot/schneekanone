@@ -13,7 +13,7 @@ impl Plugin for IcePlugin {
         app.add_systems(
             FixedUpdate,
             update_ice_contacts
-                .in_set(GameplayPhase::Contacts)
+                .in_set(GameplayPhase::RespondContacts)
                 .after(DetectCollisions),
         );
     }

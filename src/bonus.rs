@@ -18,7 +18,7 @@ impl Plugin for BonusPlugin {
                 FixedUpdate,
                 collect_bonuses
                     .in_set(CollectBonuses)
-                    .in_set(GameplayPhase::Contacts)
+                    .in_set(GameplayPhase::RespondContacts)
                     .after(DetectCollisions),
             );
     }
