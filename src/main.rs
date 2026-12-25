@@ -1,10 +1,13 @@
 mod animation;
 mod bonus;
 mod collision;
+mod countdown;
+mod death;
 mod grass;
 mod ice;
 mod level;
 mod level_outcome;
+mod overlay;
 mod player;
 mod score_display;
 
@@ -42,6 +45,9 @@ fn main() {
             bonus::BonusPlugin,
             level_outcome::LevelOutcomePlugin,
             score_display::ScoreDisplayPlugin,
+            overlay::OverlayPlugin,
+            countdown::CountdownPlugin,
+            death::DeathPlugin,
         ))
         .add_systems(Startup, (setup_camera, set_game_speed))
         .add_systems(Update, fit_viewport)

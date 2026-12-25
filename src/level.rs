@@ -32,12 +32,26 @@ pub struct LevelPlugin;
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LevelSpriteMovement;
 
+/// Sent once the level's objects have been spawned successfully.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LevelSpawned;
+
+/// Despawns the current level's objects and spawns them again from the loaded level.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RestartLevel;
+
+/// Marks entities spawned from the level file, which a restart replaces.
+#[derive(Component)]
+pub(crate) struct LevelObject;
+
 impl Plugin for LevelPlugin {
     fn build(&self, app: &mut App) {
         app.init_asset::<Level>()
             .init_asset_loader::<LevelLoader>()
+            .add_message::<LevelSpawned>()
+            .add_message::<RestartLevel>()
             .add_systems(Startup, load_level)
-            .add_systems(Update, spawn_level)
+            .add_systems(Update, (restart_level, spawn_level).chain())
             .add_systems(FixedUpdate, move_level_sprites.in_set(LevelSpriteMovement));
     }
 }
@@ -501,6 +515,21 @@ fn load_level(mut commands: Commands, assets: Res<AssetServer>) {
     });
 }
 
+fn restart_level(
+    mut commands: Commands,
+    mut restarts: MessageReader<RestartLevel>,
+    objects: Query<Entity, With<LevelObject>>,
+    mut loading: ResMut<LoadingLevel>,
+) {
+    if restarts.read().count() == 0 {
+        return;
+    }
+    for entity in &objects {
+        commands.entity(entity).despawn();
+    }
+    loading.finished = false;
+}
+
 fn spawn_level(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -508,6 +537,7 @@ fn spawn_level(
     images: Res<Assets<Image>>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     mut loading: ResMut<LoadingLevel>,
+    mut spawned: MessageWriter<LevelSpawned>,
 ) {
     if loading.finished {
         return;
@@ -538,6 +568,7 @@ fn spawn_level(
     }
     info!("Loaded level_1.json and spawned the player");
     loading.finished = true;
+    spawned.write(LevelSpawned);
 }
 
 fn spawn_objects(
@@ -618,6 +649,7 @@ fn spawn_objects(
             let depth_follows_position = layer.name != "background"
                 && !matches!(kind, Some(ObjectKind::Grass | ObjectKind::Ice));
             let mut entity = commands.spawn((
+                LevelObject,
                 Name::new(format!("{} ({})", object.name, object.id)),
                 sprite,
                 Transform::from_translation(center.extend(depth)),
@@ -1793,6 +1825,28 @@ mod tests {
                         .map(|layer| layer.objects.len())
                         .sum::<usize>()
                 );
+
+                let mut players = app
+                    .world_mut()
+                    .query_filtered::<(Entity, &Transform), With<Player>>();
+                let (old_player, transform) = players.single(app.world()).unwrap();
+                let start = transform.translation;
+                app.world_mut()
+                    .get_mut::<Transform>(old_player)
+                    .unwrap()
+                    .translation += Vec3::new(50.0, -20.0, 0.0);
+                let bystander = app.world_mut().spawn(Transform::default()).id();
+                app.world_mut().write_message(RestartLevel);
+                app.update();
+                assert_eq!(
+                    app.world_mut().query::<&Sprite>().iter(app.world()).count(),
+                    sprite_count
+                );
+                assert!(app.world().get_entity(old_player).is_err());
+                assert!(app.world().get_entity(bystander).is_ok());
+                let (_, transform) = players.single(app.world()).unwrap();
+                assert_eq!(transform.translation, start);
+                assert!(app.world().resource::<LoadingLevel>().finished);
                 let loading = app.world().resource::<LoadingLevel>();
                 let level = app
                     .world()

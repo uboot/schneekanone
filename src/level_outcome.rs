@@ -51,9 +51,11 @@ impl Plugin for LevelOutcomePlugin {
 #[derive(Component)]
 pub(crate) struct Finish;
 
-/// Terminal outcomes freeze gameplay without pausing rendering or the HUD.
+/// Gameplay only advances while in progress; the countdown and terminal outcomes freeze it
+/// without pausing rendering or the HUD.
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LevelStatus {
+    Countdown,
     #[default]
     InProgress,
     Succeeded,
@@ -76,7 +78,9 @@ impl LevelStatus {
             Self::Failed(PlayerFailure::Collision) => {
                 info!("Level unsuccessful: player collided with an obstacle");
             }
-            Self::InProgress => unreachable!("conclusion requires a terminal outcome"),
+            Self::Countdown | Self::InProgress => {
+                unreachable!("conclusion requires a terminal outcome")
+            }
         }
         *self = outcome;
     }
