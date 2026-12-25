@@ -18,7 +18,7 @@ use thiserror::Error;
 
 use crate::{
     animation::{AnimationClip, AnimationFrame, TileAnimation},
-    bonus::Bonus,
+    bonus::{Bonus, CollectedBonuses},
     collision::{Collider, MaskAtlas},
     grass::Grass,
     ice::Ice,
@@ -43,6 +43,10 @@ pub(crate) struct RestartLevel;
 /// Marks entities spawned from the level file, which a restart replaces.
 #[derive(Component)]
 pub(crate) struct LevelObject;
+
+/// The object's `id` in the level file; stable across restarts, unlike the entity.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ObjectId(pub(crate) u32);
 
 impl Plugin for LevelPlugin {
     fn build(&self, app: &mut App) {
@@ -530,6 +534,7 @@ fn restart_level(
     loading.finished = false;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_level(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -538,6 +543,7 @@ fn spawn_level(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     mut loading: ResMut<LoadingLevel>,
     mut spawned: MessageWriter<LevelSpawned>,
+    collected: Option<Res<CollectedBonuses>>,
 ) {
     if loading.finished {
         return;
@@ -561,7 +567,12 @@ fn spawn_level(
         return;
     };
 
-    if let Err(error) = spawn_objects(&mut commands, level, &mut layouts, &images) {
+    let collected = collected
+        .map(|collected| collected.0.clone())
+        .unwrap_or_default();
+    if let Err(error) =
+        spawn_objects_except(&mut commands, level, &mut layouts, &images, &collected)
+    {
         error!("Could not spawn level_1.json: {error}");
         loading.finished = true;
         return;
@@ -571,11 +582,23 @@ fn spawn_level(
     spawned.write(LevelSpawned);
 }
 
+#[cfg(test)]
 fn spawn_objects(
     commands: &mut Commands,
     level: &Level,
     layouts: &mut Assets<TextureAtlasLayout>,
     images: &Assets<Image>,
+) -> Result<(), String> {
+    spawn_objects_except(commands, level, layouts, images, &HashSet::new())
+}
+
+/// Spawns the level, leaving out the bonuses whose object IDs are in `collected`.
+fn spawn_objects_except(
+    commands: &mut Commands,
+    level: &Level,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    images: &Assets<Image>,
+    collected: &HashSet<u32>,
 ) -> Result<(), String> {
     let prepared_layouts: Vec<_> = level
         .map
@@ -607,6 +630,9 @@ fn spawn_objects(
             let kind = ObjectKind::from_gid(object.gid);
             let is_player = kind == Some(ObjectKind::Player);
             if !is_player && (!layer.visible || !object.visible) {
+                continue;
+            }
+            if kind == Some(ObjectKind::Bonus) && collected.contains(&object.id) {
                 continue;
             }
             let player = if is_player {
@@ -650,6 +676,7 @@ fn spawn_objects(
                 && !matches!(kind, Some(ObjectKind::Grass | ObjectKind::Ice));
             let mut entity = commands.spawn((
                 LevelObject,
+                ObjectId(object.id),
                 Name::new(format!("{} ({})", object.name, object.id)),
                 sprite,
                 Transform::from_translation(center.extend(depth)),
@@ -1846,6 +1873,20 @@ mod tests {
                 assert!(app.world().get_entity(bystander).is_ok());
                 let (_, transform) = players.single(app.world()).unwrap();
                 assert_eq!(transform.translation, start);
+
+                let mut bonuses = app.world_mut().query_filtered::<&ObjectId, With<Bonus>>();
+                let bonus_ids: Vec<_> = bonuses.iter(app.world()).map(|id| id.0).collect();
+                assert_eq!(bonus_ids, [12]);
+                app.world_mut()
+                    .insert_resource(CollectedBonuses(HashSet::from([12])));
+                app.world_mut().write_message(RestartLevel);
+                app.update();
+                assert_eq!(bonuses.iter(app.world()).count(), 0);
+                assert_eq!(
+                    app.world_mut().query::<&Sprite>().iter(app.world()).count(),
+                    sprite_count - 1
+                );
+                assert_eq!(players.iter(app.world()).count(), 1);
                 assert!(app.world().resource::<LoadingLevel>().finished);
                 let loading = app.world().resource::<LoadingLevel>();
                 let level = app

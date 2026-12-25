@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     collision::{DetectCollisions, PlayerCollisions},
+    level::ObjectId,
     level_outcome::GameplayPhase,
 };
 
@@ -14,6 +15,7 @@ impl Plugin for BonusPlugin {
         app.init_resource::<Score>()
             .init_resource::<AccelerationCredits>()
             .init_resource::<Lives>()
+            .init_resource::<CollectedBonuses>()
             .add_systems(
                 FixedUpdate,
                 collect_bonuses
@@ -45,6 +47,10 @@ impl Default for Lives {
     }
 }
 
+/// Level object IDs of collected bonuses, which are not respawned when the level restarts.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct CollectedBonuses(pub(crate) HashSet<u32>);
+
 #[derive(Component)]
 pub(crate) struct Bonus {
     pub(crate) score: i64,
@@ -55,14 +61,15 @@ pub(crate) struct Bonus {
 fn collect_bonuses(
     mut commands: Commands,
     collisions: Res<PlayerCollisions>,
-    bonuses: Query<&Bonus>,
+    bonuses: Query<(&Bonus, Option<&ObjectId>)>,
+    mut collected: ResMut<CollectedBonuses>,
     mut score: ResMut<Score>,
     mut credits: ResMut<AccelerationCredits>,
     mut lives: ResMut<Lives>,
 ) {
     let mut processed = HashSet::new();
     for &(_, target) in &collisions.0 {
-        let Ok(bonus) = bonuses.get(target) else {
+        let Ok((bonus, id)) = bonuses.get(target) else {
             continue;
         };
         if !processed.insert(target) {
@@ -93,6 +100,9 @@ fn collect_bonuses(
         score.0 = total;
         credits.0 = credit_total;
         lives.0 = lives_total;
+        if let Some(id) = id {
+            collected.0.insert(id.0);
+        }
         commands.entity(target).despawn();
     }
 }
@@ -107,6 +117,30 @@ mod tests {
             .init_resource::<PlayerCollisions>()
             .add_plugins(BonusPlugin);
         app
+    }
+
+    #[test]
+    fn collecting_records_the_level_object_id() {
+        let mut app = app();
+        app.update();
+        let player = app.world_mut().spawn_empty().id();
+        let bonus = app
+            .world_mut()
+            .spawn((
+                Bonus {
+                    score: 1,
+                    acceleration: 0,
+                    lives: 0,
+                },
+                ObjectId(12),
+            ))
+            .id();
+        app.world_mut().resource_mut::<PlayerCollisions>().0 = vec![(player, bonus)];
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(
+            app.world().resource::<CollectedBonuses>().0,
+            HashSet::from([12])
+        );
     }
 
     #[test]

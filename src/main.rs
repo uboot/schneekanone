@@ -55,7 +55,7 @@ fn main() {
 }
 
 fn set_game_speed(mut time: ResMut<Time<Virtual>>) {
-    time.set_relative_speed(0.5);
+    time.set_relative_speed(1.0);
 }
 
 #[derive(Component)]
