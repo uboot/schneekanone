@@ -9,6 +9,7 @@ mod level;
 mod level_outcome;
 mod overlay;
 mod player;
+mod progression;
 mod score_display;
 
 use bevy::{
@@ -48,6 +49,7 @@ fn main() {
             overlay::OverlayPlugin,
             countdown::CountdownPlugin,
             death::DeathPlugin,
+            progression::ProgressionPlugin,
         ))
         .add_systems(Startup, (setup_camera, set_game_speed))
         .add_systems(Update, fit_viewport)

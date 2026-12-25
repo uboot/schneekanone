@@ -12,7 +12,8 @@ You need a Rust toolchain with Cargo installed. From the repository root, run:
 cargo run
 ```
 
-The game opens in a 640 × 480 window and loads `assets/level_1.json`. Once the
+The game opens in a 640 × 480 window and plays `assets/level_1.json` through
+`assets/level_19.json` in order. Once the
 level is loaded, a countdown from 3 to 1 is shown and the skier starts moving
 as soon as the last second has passed.
 
@@ -50,11 +51,12 @@ image sampling, and game plugins. Gameplay features are separated into modules:
 | `src/level_outcome.rs`       | Gameplay phase ordering and success/failure state                             |
 | `src/score_display.rs`       | HUD text                                                                      |
 | `src/overlay.rs`             | Large centered overlay message (countdown, later e.g. "Game Over")            |
+| `src/progression.rs`         | Advancing to the next level and winning after the last one                    |
 | `src/death.rs`               | Life loss on death, level restart, and "Game Over" exit                       |
 | `src/countdown.rs`           | Start-of-level countdown (3, 2, 1) that holds gameplay until it ends          |
 
 The `assets/` directory contains the level JSON and images the Bevy app loads,
-including collision-mask images. The level loader currently selects
+including collision-mask images. The level loader starts with
 `level_1.json`.
 
 ## Bevy ECS in this game

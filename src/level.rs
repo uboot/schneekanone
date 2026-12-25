@@ -40,6 +40,26 @@ pub(crate) struct LevelSpawned;
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RestartLevel;
 
+/// Despawns the current level's objects and loads and spawns the given level instead.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LoadLevel(pub(crate) u32);
+
+pub(crate) const LAST_LEVEL: u32 = 19;
+
+/// Number of the level being played, starting at 1.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CurrentLevel(pub(crate) u32);
+
+impl Default for CurrentLevel {
+    fn default() -> Self {
+        Self(1)
+    }
+}
+
+pub(crate) fn level_path(level: u32) -> String {
+    format!("level_{level}.json")
+}
+
 /// Marks entities spawned from the level file, which a restart replaces.
 #[derive(Component)]
 pub(crate) struct LevelObject;
@@ -54,8 +74,10 @@ impl Plugin for LevelPlugin {
             .init_asset_loader::<LevelLoader>()
             .add_message::<LevelSpawned>()
             .add_message::<RestartLevel>()
+            .add_message::<LoadLevel>()
+            .init_resource::<CurrentLevel>()
             .add_systems(Startup, load_level)
-            .add_systems(Update, (restart_level, spawn_level).chain())
+            .add_systems(Update, (change_level, restart_level, spawn_level).chain())
             .add_systems(FixedUpdate, move_level_sprites.in_set(LevelSpriteMovement));
     }
 }
@@ -508,15 +530,46 @@ impl Map {
 
 #[derive(Resource)]
 struct LoadingLevel {
+    path: String,
     handle: Handle<Level>,
     finished: bool,
 }
 
-fn load_level(mut commands: Commands, assets: Res<AssetServer>) {
-    commands.insert_resource(LoadingLevel {
-        handle: assets.load("level_1.json"),
-        finished: false,
-    });
+impl LoadingLevel {
+    fn new(assets: &AssetServer, level: u32) -> Self {
+        let path = level_path(level);
+        Self {
+            handle: assets.load(path.clone()),
+            path,
+            finished: false,
+        }
+    }
+}
+
+fn load_level(mut commands: Commands, assets: Res<AssetServer>, current: Res<CurrentLevel>) {
+    commands.insert_resource(LoadingLevel::new(&assets, current.0));
+}
+
+fn change_level(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut requests: MessageReader<LoadLevel>,
+    objects: Query<Entity, With<LevelObject>>,
+    mut current: ResMut<CurrentLevel>,
+    mut loading: ResMut<LoadingLevel>,
+    collected: Option<ResMut<CollectedBonuses>>,
+) {
+    let Some(&LoadLevel(level)) = requests.read().last() else {
+        return;
+    };
+    for entity in &objects {
+        commands.entity(entity).despawn();
+    }
+    current.0 = level;
+    *loading = LoadingLevel::new(&assets, level);
+    if let Some(mut collected) = collected {
+        collected.0.clear();
+    }
 }
 
 fn restart_level(
@@ -549,14 +602,17 @@ fn spawn_level(
         return;
     }
     if let Some(LoadState::Failed(error)) = assets.get_load_state(&loading.handle) {
-        error!("Could not load level_1.json: {error}");
+        error!("Could not load {}: {error}", loading.path);
         loading.finished = true;
         return;
     }
     if let Some(RecursiveDependencyLoadState::Failed(error)) =
         assets.get_recursive_dependency_load_state(&loading.handle)
     {
-        error!("Could not load an image or collision mask for level_1.json: {error}");
+        error!(
+            "Could not load an image or collision mask for {}: {error}",
+            loading.path
+        );
         loading.finished = true;
         return;
     }
@@ -573,11 +629,11 @@ fn spawn_level(
     if let Err(error) =
         spawn_objects_except(&mut commands, level, &mut layouts, &images, &collected)
     {
-        error!("Could not spawn level_1.json: {error}");
+        error!("Could not spawn {}: {error}", loading.path);
         loading.finished = true;
         return;
     }
-    info!("Loaded level_1.json and spawned the player");
+    info!("Loaded {} and spawned the player", loading.path);
     loading.finished = true;
     spawned.write(LevelSpawned);
 }
@@ -1577,8 +1633,12 @@ mod tests {
 
     #[test]
     fn all_exported_levels_parse_and_validate() {
-        for index in 1..=19 {
-            let path = format!("{}/assets/level_{index}.json", env!("CARGO_MANIFEST_DIR"));
+        for index in 1..=LAST_LEVEL {
+            let path = format!(
+                "{}/assets/{}",
+                env!("CARGO_MANIFEST_DIR"),
+                level_path(index)
+            );
             let contents = std::fs::read_to_string(&path).unwrap();
             let map: Map = serde_json::from_str(&contents).unwrap();
             map.validate()
@@ -1791,6 +1851,10 @@ mod tests {
                 Path::new("level_1.json"),
                 include_str!("../assets/level_1.json"),
             );
+            directory.insert_asset_text(
+                Path::new("level_2.json"),
+                include_str!("../assets/level_2.json"),
+            );
             let map: Map = serde_json::from_str(include_str!("../assets/level_1.json")).unwrap();
             for tileset in &map.tilesets {
                 let paths = std::iter::once(PathBuf::from(&tileset.image))
@@ -1888,6 +1952,35 @@ mod tests {
                 );
                 assert_eq!(players.iter(app.world()).count(), 1);
                 assert!(app.world().resource::<LoadingLevel>().finished);
+
+                let level_1_player = players.single(app.world()).unwrap().0;
+                app.world_mut().write_message(LoadLevel(2));
+                loop {
+                    app.update();
+                    if app.world().resource::<LoadingLevel>().finished {
+                        break;
+                    }
+                    assert!(Instant::now() < deadline, "level 2 did not load");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                assert_eq!(*app.world().resource::<CurrentLevel>(), CurrentLevel(2));
+                assert!(app.world().resource::<CollectedBonuses>().0.is_empty());
+                assert!(app.world().get_entity(level_1_player).is_err());
+                assert!(app.world().get_entity(bystander).is_ok());
+                let level_2: Map =
+                    serde_json::from_str(include_str!("../assets/level_2.json")).unwrap();
+                assert_eq!(
+                    app.world_mut()
+                        .query_filtered::<(), With<LevelObject>>()
+                        .iter(app.world())
+                        .count(),
+                    level_2
+                        .layers
+                        .iter()
+                        .map(|layer| layer.objects.len())
+                        .sum::<usize>()
+                );
+                assert_eq!(players.iter(app.world()).count(), 1);
                 let loading = app.world().resource::<LoadingLevel>();
                 let level = app
                     .world()

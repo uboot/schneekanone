@@ -1,4 +1,10 @@
-use bevy::{prelude::*, sprite::Anchor};
+use bevy::{
+    prelude::*,
+    sprite::Anchor,
+    text::{LineBreak, TextBounds},
+};
+
+use crate::WIDTH;
 
 pub struct OverlayPlugin;
 
@@ -39,6 +45,12 @@ fn spawn_overlay(mut commands: Commands) {
             ..default()
         },
         TextColor(Color::srgb(1.0, 0.0, 0.0)),
+        // Long messages such as "Level complete" wrap onto several centered lines.
+        TextLayout::new(Justify::Center, LineBreak::WordBoundary),
+        TextBounds {
+            width: Some(WIDTH - 40.0),
+            height: None,
+        },
         Anchor::CENTER,
         Transform::from_xyz(0.0, 0.0, OVERLAY_DEPTH),
         Visibility::Hidden,
